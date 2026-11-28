@@ -2,6 +2,7 @@ package oit.is.team2.team2project.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,5 +58,22 @@ class ChipMapperTest {
     int updatedRows = chipMapper.updateBalance("nonexistent-player", 999);
 
     assertEquals(0, updatedRows);
+  }
+
+  @Test
+  void 未登録プレイヤーを取得するとnullが返る() {
+    Chip chip = chipMapper.selectByPlayerName("nonexistent-select");
+
+    assertNull(chip);
+  }
+
+  @Test
+  void 残高ゼロをMapperで登録するとDBに保存される() {
+    int insertedRows = chipMapper.insertChip(new Chip("zero-balance-player", 0));
+
+    Integer storedBalance = jdbcTemplate.queryForObject(
+        "SELECT balance FROM chip WHERE playerName = ?", Integer.class, "zero-balance-player");
+    assertEquals(1, insertedRows);
+    assertEquals(0, storedBalance);
   }
 }
