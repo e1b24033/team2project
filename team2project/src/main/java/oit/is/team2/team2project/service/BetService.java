@@ -6,8 +6,11 @@ import java.util.Random;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import oit.is.team2.team2project.model.Bet;
+import oit.is.team2.team2project.model.Chip;
+import oit.is.team2.team2project.model.ChipMapper;
 import oit.is.team2.team2project.model.GameRoom;
 import oit.is.team2.team2project.model.Player;
 
@@ -17,14 +20,20 @@ public class BetService {
 
   private final GameRoom gameRoom;
   private final Random random;
+  private final ChipMapper chipMapper;
 
   @Autowired
-  public BetService(GameRoom gameRoom) {
-    this(gameRoom, new Random());
+  public BetService(GameRoom gameRoom, ChipMapper chipMapper) {
+    this(gameRoom, chipMapper, new Random());
   }
 
   BetService(GameRoom gameRoom, Random random) {
+    this(gameRoom, null, random);
+  }
+
+  BetService(GameRoom gameRoom, ChipMapper chipMapper, Random random) {
     this.gameRoom = gameRoom;
+    this.chipMapper = chipMapper;
     this.random = random;
   }
 
@@ -45,6 +54,41 @@ public class BetService {
 
   public synchronized List<Bet> getBets() {
     return gameRoom.getBets();
+  }
+
+  @Transactional
+  public synchronized BetResult payCommonBet() {
+    List<Bet> bets = gameRoom.getBets();
+    if (bets.isEmpty()) {
+      return BetResult.failure("支払う共通賭け金が決定されていません。");
+    }
+    if (chipMapper == null) {
+      return BetResult.failure("チップ残高を更新できません。");
+    }
+
+    for (Bet bet : bets) {
+      Chip chip = chipMapper.selectByPlayerName(bet.getPlayerName());
+      if (chip == null) {
+        return BetResult.failure(bet.getPlayerName() + "のチップ残高が登録されていません。");
+      }
+      if (chip.getBalance() < bet.getAmount()) {
+        return BetResult.failure(bet.getPlayerName() + "のチップ残高が不足しています。");
+      }
+    }
+
+    for (Bet bet : bets) {
+      Chip chip = chipMapper.selectByPlayerName(bet.getPlayerName());
+      int updatedRows = chipMapper.updateBalance(
+          bet.getPlayerName(), chip.getBalance() - bet.getAmount());
+      if (updatedRows != 1) {
+        throw new IllegalStateException(bet.getPlayerName() + "のチップ残高を更新できませんでした。");
+      }
+    }
+
+    for (Bet bet : bets) {
+      bet.setPaid(true);
+    }
+    return BetResult.ok(bets.get(0).getAmount());
   }
 
   public record BetResult(boolean success, int amount, String message) {

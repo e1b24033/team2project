@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import oit.is.team2.team2project.model.Bet;
+import oit.is.team2.team2project.model.Chip;
+import oit.is.team2.team2project.model.ChipMapper;
 import oit.is.team2.team2project.model.GameRoom;
 import oit.is.team2.team2project.model.Player;
 
@@ -33,6 +37,32 @@ class BetServiceTest {
       room.addPlayer(new Player("player" + i));
     }
     return room;
+  }
+
+  private ChipMapper chipMapperWith(Map<String, Integer> balances) {
+    Map<String, Integer> mutableBalances = new HashMap<>(balances);
+    return new ChipMapper() {
+      @Override
+      public int insertChip(Chip chip) {
+        mutableBalances.put(chip.getPlayerName(), chip.getBalance());
+        return 1;
+      }
+
+      @Override
+      public Chip selectByPlayerName(String playerName) {
+        Integer balance = mutableBalances.get(playerName);
+        return balance == null ? null : new Chip(playerName, balance);
+      }
+
+      @Override
+      public int updateBalance(String playerName, int balance) {
+        if (!mutableBalances.containsKey(playerName)) {
+          return 0;
+        }
+        mutableBalances.put(playerName, balance);
+        return 1;
+      }
+    };
   }
 
   @ParameterizedTest(name = "候補index={0}から決定した賭け金を適用できる")
@@ -72,5 +102,80 @@ class BetServiceTest {
     assertFalse(result.success());
     assertEquals(0, result.amount());
     assertEquals(List.of(), service.getBets());
+  }
+
+  @Test
+  void 全員の残高が十分なら共通賭け金を同額差し引く() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 50));
+    Random random = new Random() {
+      @Override
+      public int nextInt(int bound) {
+        return 1;
+      }
+    };
+    BetService service = new BetService(room, chipMapper, random);
+
+    service.determineCommonBet();
+    BetService.BetResult result = service.payCommonBet();
+
+    assertTrue(result.success());
+    assertEquals(50, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals(0, chipMapper.selectByPlayerName("player2").getBalance());
+    assertTrue(service.getBets().stream().allMatch(Bet::isPaid));
+  }
+
+  @Test
+  void 一人でも残高不足なら支払いせず理由を返す() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 40));
+    Random random = new Random() {
+      @Override
+      public int nextInt(int bound) {
+        return 1;
+      }
+    };
+    BetService service = new BetService(room, chipMapper, random);
+
+    service.determineCommonBet();
+    BetService.BetResult result = service.payCommonBet();
+
+    assertFalse(result.success());
+    assertTrue(result.message().contains("不足"));
+    assertEquals(100, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals(40, chipMapper.selectByPlayerName("player2").getBalance());
+    assertTrue(service.getBets().stream().noneMatch(Bet::isPaid));
+  }
+
+  @Test
+  void 未登録プレイヤーがいる場合も支払いせず理由を返す() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100));
+    Random random = new Random() {
+      @Override
+      public int nextInt(int bound) {
+        return 0;
+      }
+    };
+    BetService service = new BetService(room, chipMapper, random);
+
+    service.determineCommonBet();
+    BetService.BetResult result = service.payCommonBet();
+
+    assertFalse(result.success());
+    assertTrue(result.message().contains("登録"));
+    assertEquals(100, chipMapper.selectByPlayerName("player1").getBalance());
+  }
+
+  @Test
+  void 共通賭け金が未決定なら支払いを拒否する() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 100));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult result = service.payCommonBet();
+
+    assertFalse(result.success());
+    assertTrue(result.message().contains("決定"));
   }
 }
