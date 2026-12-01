@@ -1,6 +1,7 @@
 package oit.is.team2.team2project.model;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,7 @@ public class GameRoom {
   public static final int MAX_PLAYERS = 4;
 
   ArrayList<Player> players = new ArrayList<>();
+  ArrayList<Bet> bets = new ArrayList<>();
   boolean started = false;
 
   public void addPlayer(Player player) {
@@ -32,6 +34,14 @@ public class GameRoom {
 
   public void setPlayers(ArrayList<Player> players) {
     this.players = players;
+  }
+
+  public void setBets(ArrayList<Bet> bets) {
+    this.bets = bets;
+  }
+
+  public synchronized List<Bet> getBets() {
+    return List.copyOf(bets);
   }
 
   public boolean isStarted() {
