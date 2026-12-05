@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -177,5 +178,55 @@ class BetServiceTest {
 
     assertFalse(result.success());
     assertTrue(result.message().contains("決定"));
+  }
+
+  @Test
+  void 支払い済みの賭け金をフォールドすると半額を切り上げて一度返却する() {
+    GameRoom room = roomWith(2);
+    Bet bet = new Bet("player1", 51);
+    bet.setPaid(true);
+    room.setBets(new ArrayList<>(List.of(bet)));
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 49));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult result = service.refundHalfBet("player1");
+
+    assertTrue(result.success());
+    assertEquals(26, result.amount());
+    assertEquals(75, chipMapper.selectByPlayerName("player1").getBalance());
+    assertTrue(bet.isReturned());
+    assertTrue(bet.isSettled());
+  }
+
+  @Test
+  void 返却済みの賭け金を再度返却しようとしても残高は増えない() {
+    GameRoom room = roomWith(2);
+    Bet bet = new Bet("player1", 100);
+    bet.setPaid(true);
+    room.setBets(new ArrayList<>(List.of(bet)));
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 0));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult firstResult = service.refundHalfBet("player1");
+    BetService.BetResult secondResult = service.refundHalfBet("player1");
+
+    assertTrue(firstResult.success());
+    assertFalse(secondResult.success());
+    assertEquals(50, chipMapper.selectByPlayerName("player1").getBalance());
+  }
+
+  @Test
+  void 未払いの賭け金は返却されない() {
+    GameRoom room = roomWith(2);
+    Bet bet = new Bet("player1", 100);
+    room.setBets(new ArrayList<>(List.of(bet)));
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 0));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult result = service.refundHalfBet("player1");
+
+    assertFalse(result.success());
+    assertEquals(0, chipMapper.selectByPlayerName("player1").getBalance());
+    assertFalse(bet.isReturned());
   }
 }

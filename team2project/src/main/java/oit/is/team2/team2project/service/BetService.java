@@ -2,6 +2,7 @@ package oit.is.team2.team2project.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,6 +90,46 @@ public class BetService {
       bet.setPaid(true);
     }
     return BetResult.ok(bets.get(0).getAmount());
+  }
+
+  @Transactional
+  public synchronized BetResult refundHalfBet(String playerName) {
+    if (chipMapper == null) {
+      return BetResult.failure("チップ残高を更新できません。");
+    }
+
+    Bet bet = gameRoom.getBets().stream()
+        .filter(candidate -> Objects.equals(candidate.getPlayerName(), playerName))
+        .findFirst()
+        .orElse(null);
+    if (bet == null) {
+      return BetResult.failure("返却対象の賭け情報がありません。");
+    }
+    if (!bet.isPaid() || bet.isReturned()) {
+      return BetResult.failure("賭け金は未払い、または返却済みです。");
+    }
+
+    Chip chip = chipMapper.selectByPlayerName(playerName);
+    if (chip == null) {
+      return BetResult.failure("チップ残高が登録されていません。");
+    }
+
+    int amount = bet.getAmount();
+    int refundAmount = amount / 2 + amount % 2;
+    int updatedBalance;
+    try {
+      updatedBalance = Math.addExact(chip.getBalance(), refundAmount);
+    } catch (ArithmeticException exception) {
+      return BetResult.failure("チップ残高が上限を超えます。");
+    }
+
+    int updatedRows = chipMapper.updateBalance(playerName, updatedBalance);
+    if (updatedRows != 1) {
+      return BetResult.failure("チップ残高を更新できませんでした。");
+    }
+
+    bet.setReturned(true);
+    return BetResult.ok(refundAmount);
   }
 
   public record BetResult(boolean success, int amount, String message) {
