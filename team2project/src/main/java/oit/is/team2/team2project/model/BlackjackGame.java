@@ -168,4 +168,26 @@ public class BlackjackGame {
     }
     return state;
   }
+
+  public static int calculateScore(List<Card> hand) {
+    int score = 0;
+    int aceCount = 0;
+
+    for (Card card : hand) {
+      switch (card.rank()) {
+        case "A" -> {
+          score += 11;
+          aceCount++;
+        }
+        case "K", "Q", "J" -> score += 10;
+        default -> score += Integer.parseInt(card.rank());
+      }
+    }
+
+    while (score > 21 && aceCount > 0) {
+      score -= 10;
+      aceCount--;
+    }
+    return score;
+  }
 }
