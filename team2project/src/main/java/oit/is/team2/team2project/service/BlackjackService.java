@@ -1,5 +1,8 @@
 package oit.is.team2.team2project.service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -12,6 +15,17 @@ import oit.is.team2.team2project.model.Player;
 
 @Service
 public class BlackjackService {
+  public static final Duration ACTION_TIMEOUT = Duration.ofMinutes(1);
+
+  private final Clock clock;
+
+  public BlackjackService() {
+    this(Clock.systemUTC());
+  }
+
+  BlackjackService(Clock clock) {
+    this.clock = clock;
+  }
 
   @FunctionalInterface
   public interface CardSupplier {
@@ -34,10 +48,38 @@ public class BlackjackService {
     for (Player player : players) {
       List<Card> hand = game.getPlayerHand(player.getName());
       game.setPlayerScore(player.getName(), BlackjackGame.calculateScore(hand));
+      game.setLastActionAt(player.getName(), clock.instant());
     }
     game.setDealerScore(BlackjackGame.calculateScore(game.getDealerHand()));
 
     return game;
+  }
+
+  public synchronized Card hit(BlackjackGame game, String playerName, CardSupplier cardSupplier) {
+    if (!game.isActionAllowed(playerName)) {
+      throw new IllegalStateException("追加操作を受け付けません: " + playerName);
+    }
+    Card card = cardSupplier.draw();
+    game.addCardToPlayer(playerName, card);
+    game.setPlayerScore(playerName, BlackjackGame.calculateScore(game.getPlayerHand(playerName)));
+    game.recordAction(playerName, BlackjackGame.Action.HIT, clock.instant());
+    return card;
+  }
+
+  public void stand(BlackjackGame game, String playerName) {
+    game.recordAction(playerName, BlackjackGame.Action.STAND, clock.instant());
+  }
+
+  public void fold(BlackjackGame game, String playerName) {
+    game.recordAction(playerName, BlackjackGame.Action.FOLD, clock.instant());
+  }
+
+  public boolean applyTimeout(BlackjackGame game, String playerName) {
+    return game.applyTimeout(playerName, clock.instant(), ACTION_TIMEOUT);
+  }
+
+  public boolean applyTimeout(BlackjackGame game, String playerName, Instant now) {
+    return game.applyTimeout(playerName, now, ACTION_TIMEOUT);
   }
 
   public static CardSupplier shuffledDeckSupplier() {

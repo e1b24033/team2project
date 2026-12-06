@@ -3,6 +3,8 @@ package oit.is.team2.team2project.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -87,5 +89,37 @@ class BlackjackGameTest {
     assertEquals(List.of(king), game.getDealerHand());
     assertEquals(10, game.getDealerScore());
     assertEquals(GameStatus.IN_PROGRESS, game.getStatus());
+  }
+
+  @Test
+  void スタンドまたはフォールド後は追加操作を受け付けない() {
+    BlackjackGame game = gameWith(2);
+    game.setStatus(GameStatus.IN_PROGRESS);
+    Instant now = Instant.parse("2026-12-07T10:00:00Z");
+
+    game.recordAction("player1", Action.STAND, now);
+
+    assertThrows(IllegalStateException.class,
+        () -> game.recordAction("player1", Action.HIT, now.plusSeconds(1)));
+
+    game.recordAction("player2", Action.FOLD, now);
+    assertThrows(IllegalStateException.class,
+        () -> game.recordAction("player2", Action.STAND, now.plusSeconds(1)));
+  }
+
+  @Test
+  void 最後の操作から1分経過すると自動スタンドになる() {
+    BlackjackGame game = gameWith(2);
+    game.setStatus(GameStatus.IN_PROGRESS);
+    Instant firstAction = Instant.parse("2026-12-07T10:00:00Z");
+    game.setLastActionAt("player1", firstAction);
+
+    assertEquals(false,
+        game.applyTimeout("player1", firstAction.plus(Duration.ofSeconds(59)), Duration.ofMinutes(1)));
+    assertEquals(Action.WAITING, game.getPlayerAction("player1"));
+
+    assertEquals(true,
+        game.applyTimeout("player1", firstAction.plus(Duration.ofMinutes(1)), Duration.ofMinutes(1)));
+    assertEquals(Action.STAND, game.getPlayerAction("player1"));
   }
 }

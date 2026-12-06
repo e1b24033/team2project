@@ -1,5 +1,6 @@
 package oit.is.team2.team2project.model;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -31,6 +32,7 @@ public class BlackjackGame {
     private final ArrayList<Card> hand = new ArrayList<>();
     private int score;
     private Action action = Action.WAITING;
+    private Instant lastActionAt;
 
     public PlayerState(String playerName) {
       this.playerName = playerName;
@@ -62,6 +64,14 @@ public class BlackjackGame {
 
     public void setAction(Action action) {
       this.action = action;
+    }
+
+    public Instant getLastActionAt() {
+      return lastActionAt;
+    }
+
+    public void setLastActionAt(Instant lastActionAt) {
+      this.lastActionAt = lastActionAt;
     }
   }
 
@@ -135,6 +145,45 @@ public class BlackjackGame {
 
   public void updateAction(String playerName, Action action) {
     getRequiredPlayerState(playerName).setAction(action);
+  }
+
+  public Instant getLastActionAt(String playerName) {
+    return getRequiredPlayerState(playerName).getLastActionAt();
+  }
+
+  public void setLastActionAt(String playerName, Instant lastActionAt) {
+    getRequiredPlayerState(playerName).setLastActionAt(lastActionAt);
+  }
+
+  public boolean isActionAllowed(String playerName) {
+    PlayerState state = getRequiredPlayerState(playerName);
+    return status == GameStatus.IN_PROGRESS
+        && (state.getAction() == Action.WAITING || state.getAction() == Action.HIT);
+  }
+
+  public void recordAction(String playerName, Action action, Instant actionAt) {
+    if (!isActionAllowed(playerName)) {
+      throw new IllegalStateException("追加操作を受け付けません: " + playerName);
+    }
+    if (action != Action.HIT && action != Action.STAND && action != Action.FOLD) {
+      throw new IllegalArgumentException("不正なプレイヤー操作です: " + action);
+    }
+    PlayerState state = getRequiredPlayerState(playerName);
+    state.setAction(action);
+    state.setLastActionAt(actionAt);
+  }
+
+  public boolean applyTimeout(String playerName, Instant now, java.time.Duration timeout) {
+    PlayerState state = getRequiredPlayerState(playerName);
+    if (!isActionAllowed(playerName) || state.getLastActionAt() == null) {
+      return false;
+    }
+    if (java.time.Duration.between(state.getLastActionAt(), now).compareTo(timeout) >= 0) {
+      state.setAction(Action.STAND);
+      state.setLastActionAt(now);
+      return true;
+    }
+    return false;
   }
 
   public List<Card> getDealerHand() {
