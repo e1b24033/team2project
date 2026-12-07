@@ -122,4 +122,23 @@ class BlackjackGameTest {
         game.applyTimeout("player1", firstAction.plus(Duration.ofMinutes(1)), Duration.ofMinutes(1)));
     assertEquals(Action.STAND, game.getPlayerAction("player1"));
   }
+
+  @Test
+  void 最初の2枚が21点ならブラックジャックと判定する() {
+    List<Card> hand = List.of(
+        new Card("A", "SPADE"),
+        new Card("K", "HEART"));
+
+    assertEquals(true, BlackjackGame.isBlackjack(hand));
+  }
+
+  @Test
+  void 三枚で21点になった場合はブラックジャックではない() {
+    List<Card> hand = List.of(
+        new Card("7", "SPADE"),
+        new Card("7", "HEART"),
+        new Card("7", "CLUB"));
+
+    assertEquals(false, BlackjackGame.isBlackjack(hand));
+  }
 }

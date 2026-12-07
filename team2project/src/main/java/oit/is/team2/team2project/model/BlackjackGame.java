@@ -24,6 +24,13 @@ public class BlackjackGame {
     FINISHED
   }
 
+  public enum Outcome {
+    BLACKJACK_WIN,
+    WIN,
+    PUSH,
+    LOSS
+  }
+
   public record Card(String rank, String suit) {
   }
 
@@ -33,6 +40,8 @@ public class BlackjackGame {
     private int score;
     private Action action = Action.WAITING;
     private Instant lastActionAt;
+    private Outcome outcome;
+    private int payout;
 
     public PlayerState(String playerName) {
       this.playerName = playerName;
@@ -72,6 +81,23 @@ public class BlackjackGame {
 
     public void setLastActionAt(Instant lastActionAt) {
       this.lastActionAt = lastActionAt;
+    }
+
+    public Outcome getOutcome() {
+      return outcome;
+    }
+
+    public int getPayout() {
+      return payout;
+    }
+
+    public boolean isSettled() {
+      return outcome != null;
+    }
+
+    public void setSettlement(Outcome outcome, int payout) {
+      this.outcome = outcome;
+      this.payout = payout;
     }
   }
 
@@ -186,6 +212,14 @@ public class BlackjackGame {
     return false;
   }
 
+  public boolean areAllPlayerActionsComplete() {
+    return status == GameStatus.IN_PROGRESS && !playerStates.isEmpty()
+        && playerStates.values().stream().allMatch(state ->
+            state.getAction() == Action.STAND
+                || state.getAction() == Action.FOLD
+                || state.getScore() > 21);
+  }
+
   public List<Card> getDealerHand() {
     return List.copyOf(dealerHand);
   }
@@ -216,6 +250,10 @@ public class BlackjackGame {
       throw new IllegalArgumentException("参加プレイヤーではありません: " + playerName);
     }
     return state;
+  }
+
+  public static boolean isBlackjack(List<Card> hand) {
+    return hand.size() == 2 && calculateScore(hand) == 21;
   }
 
   public static int calculateScore(List<Card> hand) {

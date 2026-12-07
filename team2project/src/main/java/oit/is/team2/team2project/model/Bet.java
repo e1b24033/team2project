@@ -6,6 +6,7 @@ public class Bet {
   int amount;
   boolean paid;
   boolean returned;
+  boolean settled;
 
   // 賭け情報は支払い前に生成するため、生成時点では未払い・未返却とする
   public Bet(String playerName, int amount) {
@@ -17,7 +18,11 @@ public class Bet {
 
   // 支払い済みかつ返却済みのときに精算済みとみなす
   public boolean isSettled() {
-    return paid && returned;
+    return settled || (paid && returned);
+  }
+
+  public void setSettled(boolean settled) {
+    this.settled = settled;
   }
 
   public String getPlayerName() {
