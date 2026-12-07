@@ -3,11 +3,13 @@ package oit.is.team2.team2project.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 import oit.is.team2.team2project.model.BlackjackGame;
+import oit.is.team2.team2project.model.BlackjackGame.Action;
 import oit.is.team2.team2project.model.BlackjackGame.Card;
 import oit.is.team2.team2project.model.Player;
 import oit.is.team2.team2project.service.BlackjackService.CardSupplier;
@@ -56,6 +58,40 @@ class BlackjackServiceTest {
         () -> service.dealInitialCards(List.of(
             new Player("p1"), new Player("p2"), new Player("p3"),
             new Player("p4"), new Player("p5")), fixedSupplier(List.of())));
+  }
+
+  @Test
+  void ヒットで手札得点が更新されスタンドフォールドとタイムアウトを処理できる() {
+    BlackjackService service = new BlackjackService();
+    List<Player> players = List.of(new Player("alice"), new Player("bob"));
+    List<Card> cards = List.of(
+        new Card("9", "HEART"), new Card("7", "CLUB"),
+        new Card("K", "DIAMOND"), new Card("10", "SPADE"),
+        new Card("6", "HEART"), new Card("8", "CLUB"),
+        new Card("2", "SPADE"));
+    BlackjackGame game = service.dealInitialCards(players, fixedSupplier(cards));
+
+    Card hitCard = service.hit(game, "alice", fixedSupplier(List.of(cards.get(6))));
+
+    assertEquals(cards.get(6), hitCard);
+    assertEquals(Action.HIT, game.getPlayerAction("alice"));
+    assertEquals(21, game.getPlayerScore("alice"));
+
+    service.stand(game, "bob");
+    assertEquals(Action.STAND, game.getPlayerAction("bob"));
+    assertThrows(IllegalStateException.class,
+        () -> service.fold(game, "bob"));
+
+    service.fold(game, "alice");
+    assertEquals(Action.FOLD, game.getPlayerAction("alice"));
+
+    BlackjackGame timeoutGame = service.dealInitialCards(players, fixedSupplier(cards));
+    Instant now = Instant.parse("2026-12-07T10:00:00Z");
+    timeoutGame.setLastActionAt("alice", now.minusSeconds(59));
+    assertEquals(false, service.applyTimeout(timeoutGame, "alice", now));
+    timeoutGame.setLastActionAt("alice", now.minusSeconds(60));
+    assertEquals(true, service.applyTimeout(timeoutGame, "alice", now));
+    assertEquals(Action.STAND, timeoutGame.getPlayerAction("alice"));
   }
 
   private static CardSupplier fixedSupplier(List<Card> cards) {
