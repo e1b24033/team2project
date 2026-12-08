@@ -7,12 +7,61 @@
   <title>ゲーム画面</title>
   <!-- 本格的なスタイルは game.css（Issue #26）で定義する。ここでは参加者を区別する最小限の指定だけ置く -->
   <style>
-    .player-slot { border: 3px solid #999; padding: 8px; margin: 8px 0; }
-    .player-slot--1 { border-color: #d33; }
-    .player-slot--2 { border-color: #36c; }
-    .player-slot--3 { border-color: #2a2; }
-    .player-slot--4 { border-color: #c80; }
-    .player-label { font-weight: bold; margin-right: 8px; }
+    .player-slot {
+      border: 3px solid #999;
+      padding: 8px;
+      margin: 8px 0;
+    }
+
+    .player-slot--1 {
+      border-color: #d33;
+    }
+
+    .player-slot--2 {
+      border-color: #36c;
+    }
+
+    .player-slot--3 {
+      border-color: #2a2;
+    }
+
+    .player-slot--4 {
+      border-color: #c80;
+    }
+
+    .player-label {
+      font-weight: bold;
+      margin-right: 8px;
+    }
+
+    .game-image {
+      display: inline-block;
+      width: 64px;
+      height: 64px;
+      vertical-align: middle;
+      background-repeat: no-repeat;
+    }
+
+    .card-image {
+      width: 80px;
+      height: 112px;
+      object-fit: contain;
+    }
+
+    .hit-image {
+      background-image: url("images/game-assets.png");
+      background-position: -64px 0;
+    }
+
+    .stand-image {
+      background-image: url("images/game-assets.png");
+      background-position: -128px 0;
+    }
+
+    .fold-image {
+      background-image: url("images/game-assets.png");
+      background-position: -192px 0;
+    }
   </style>
 </head>
 
@@ -28,7 +77,9 @@
   <!-- ディーラーのカードと得点 -->
   <section id="dealer-area">
     <h2>ディーラー</h2>
-    <div id="dealer-hand" class="hand" data-field="dealerHand" aria-label="ディーラーの手札"></div>
+    <div id="dealer-hand" class="hand" data-field="dealerHand" aria-label="ディーラーの手札">
+      <img class="card-image" src="images/card_spade_01.png" alt="スペードのエース">
+    </div>
     <p>得点: <span id="dealer-score" class="score" data-field="dealerScore">-</span></p>
   </section>
 
@@ -38,43 +89,56 @@
 
     <article id="player-1" class="player-slot player-slot--1" data-player-index="1">
       <h3><span class="player-label">P1</span><span class="player-name" data-field="playerName">-</span></h3>
-      <div class="hand" data-field="hand" aria-label="P1の手札"></div>
+      <div class="hand" data-field="hand" aria-label="P1の手札">
+        <img class="card-image" src="images/card_heart_13.png" alt="ハートのキング">
+      </div>
       <p>得点: <span class="score" data-field="score">-</span></p>
       <p>行動: <span class="action" data-field="action">-</span></p>
-      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span></p>
+      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span>
+      </p>
     </article>
 
     <article id="player-2" class="player-slot player-slot--2" data-player-index="2">
       <h3><span class="player-label">P2</span><span class="player-name" data-field="playerName">-</span></h3>
-      <div class="hand" data-field="hand" aria-label="P2の手札"></div>
+      <div class="hand" data-field="hand" aria-label="P2の手札">
+        <span class="game-image card-image" role="img" aria-label="Card"></span>
+      </div>
       <p>得点: <span class="score" data-field="score">-</span></p>
       <p>行動: <span class="action" data-field="action">-</span></p>
-      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span></p>
+      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span>
+      </p>
     </article>
 
     <article id="player-3" class="player-slot player-slot--3" data-player-index="3">
       <h3><span class="player-label">P3</span><span class="player-name" data-field="playerName">-</span></h3>
-      <div class="hand" data-field="hand" aria-label="P3の手札"></div>
+      <div class="hand" data-field="hand" aria-label="P3の手札">
+        <span class="game-image card-image" role="img" aria-label="Card"></span>
+      </div>
       <p>得点: <span class="score" data-field="score">-</span></p>
       <p>行動: <span class="action" data-field="action">-</span></p>
-      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span></p>
+      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span>
+      </p>
     </article>
 
     <article id="player-4" class="player-slot player-slot--4" data-player-index="4">
       <h3><span class="player-label">P4</span><span class="player-name" data-field="playerName">-</span></h3>
-      <div class="hand" data-field="hand" aria-label="P4の手札"></div>
+      <div class="hand" data-field="hand" aria-label="P4の手札">
+        <span class="game-image card-image" role="img" aria-label="Card"></span>
+      </div>
       <p>得点: <span class="score" data-field="score">-</span></p>
       <p>行動: <span class="action" data-field="action">-</span></p>
-      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span></p>
+      <p>結果: <span class="outcome" data-field="outcome">-</span> / 配当: <span class="payout" data-field="payout">-</span>
+      </p>
     </article>
   </section>
 
   <!-- 操作ボタンの領域。画像は Issue #24、API送信は Issue #25 で実装する -->
   <section id="action-area">
     <h2>操作</h2>
-    <button type="button" id="hit-button" data-action="HIT">ヒット</button>
-    <button type="button" id="stand-button" data-action="STAND">スタンド</button>
-    <button type="button" id="fold-button" data-action="FOLD">フォールド</button>
+    <button type="button" id="hit-button" data-action="HIT" class="game-image hit-image" aria-label="Hit"></button>
+    <button type="button" id="stand-button" data-action="STAND" class="game-image stand-image"
+      aria-label="Stand"></button>
+    <button type="button" id="fold-button" data-action="FOLD" class="game-image fold-image" aria-label="Fold"></button>
   </section>
 
   <!-- 説明パネルの領域。開閉は Issue #26 で実装する -->
@@ -82,6 +146,25 @@
     <h2>遊び方</h2>
     <p>ヒットでカードを1枚引き、スタンドで手札を確定し、フォールドで勝負を降ります。</p>
   </section>
+
+  <script>
+    const cardRankNumbers = { A: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, J: 11, Q: 12, K: 13 };
+    const cardSuitNames = { SPADE: "spade", HEART: "heart", DIAMOND: "diamond", CLUB: "club" };
+
+    function cardImageUrl(card) {
+      const rankNumber = String(cardRankNumbers[card.rank]).padStart(2, "0");
+      const suitName = cardSuitNames[card.suit];
+      return `images/card_${suitName}_${rankNumber}.png`;
+    }
+
+    function renderCard(container, card) {
+      const image = document.createElement("img");
+      image.className = "card-image";
+      image.src = cardImageUrl(card);
+      image.alt = `${card.suit} ${card.rank}`;
+      container.appendChild(image);
+    }
+  </script>
 </body>
 
 </html>
