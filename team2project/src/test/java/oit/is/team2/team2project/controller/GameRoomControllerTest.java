@@ -110,13 +110,13 @@ class GameRoomControllerTest {
 
     mockMvc.perform(post("/room/start").with(csrf()))
         .andExpect(status().is3xxRedirection())
-        .andExpect(redirectedUrl("/room"));
+        .andExpect(redirectedUrl("/game.html"));
 
     assertTrue(gameRoom.isStarted());
 
     mockMvc.perform(get("/room"))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("ゲームが開始されました。")));
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game.html"));
   }
 
   // 開始AC1: 上限の4人でも開始できる
@@ -177,5 +177,17 @@ class GameRoomControllerTest {
         .andExpect(status().isForbidden());
 
     assertFalse(gameRoom.isStarted());
+  }
+
+  // 開始済みなら待機ルームを開いたブラウザもゲーム画面へ進む
+  @Test
+  void roomPageRedirectsToGameWhenStarted() throws Exception {
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()));
+    mockMvc.perform(post("/room/join").param("name", "bob").with(csrf()));
+    mockMvc.perform(post("/room/start").with(csrf()));
+
+    mockMvc.perform(get("/room"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game.html"));
   }
 }
