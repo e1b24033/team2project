@@ -47,4 +47,21 @@ class GameLayoutTest {
           .andExpect(content().string(containsString(">P" + i + "<")));
     }
   }
+
+  // AC1/AC2: 個別カード画像と操作画像、代替テキストがある
+  @Test
+  void gamePageHasCardAndActionImagesWithFallbackLabels() throws Exception {
+    mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("images/card_spade_01.png")))
+        .andExpect(content().string(containsString("images/card_heart_13.png")))
+        .andExpect(content().string(containsString("hit-image")))
+        .andExpect(content().string(containsString("stand-image")))
+        .andExpect(content().string(containsString("fold-image")))
+        .andExpect(content().string(containsString("aria-label=\"Hit\"")))
+        .andExpect(content().string(containsString("aria-label=\"Stand\"")))
+        .andExpect(content().string(containsString("aria-label=\"Fold\"")))
+        .andExpect(content().string(containsString("cardRankNumbers")))
+        .andExpect(content().string(containsString("cardSuitNames")));
+  }
 }
