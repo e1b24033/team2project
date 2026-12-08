@@ -35,6 +35,9 @@ public class GameRoomController {
       model.addAttribute("player", player);
       model.addAttribute("players", gameRoomService.getPlayers());
       model.addAttribute("started", gameRoomService.isStarted());
+      if (gameRoomService.isStarted()) {
+        return "redirect:/game.html";
+      }
       return "room.html";
     } catch (IllegalStateException e) {
       model.addAttribute("errorMessage", e.getMessage());
@@ -46,7 +49,7 @@ public class GameRoomController {
   public String start(ModelMap model) {
     GameRoomService.StartResult result = gameRoomService.startGame();
     if (result.success()) {
-      return "redirect:/room";
+      return "redirect:/game.html";
     }
     model.addAttribute("errorMessage", result.message());
     model.addAttribute("players", gameRoomService.getPlayers());
@@ -56,6 +59,9 @@ public class GameRoomController {
 
   @GetMapping("/room")
   public String room(ModelMap model) {
+    if (gameRoomService.isStarted()) {
+      return "redirect:/game.html";
+    }
     model.addAttribute("players", gameRoomService.getPlayers());
     model.addAttribute("started", gameRoomService.isStarted());
     model.addAttribute("autoRefresh", true);
