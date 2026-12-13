@@ -139,6 +139,7 @@
     <button type="button" id="stand-button" data-action="STAND" class="game-image stand-image"
       aria-label="Stand"></button>
     <button type="button" id="fold-button" data-action="FOLD" class="game-image fold-image" aria-label="Fold"></button>
+    <p id="action-error" role="alert"></p>
   </section>
 
   <!-- 説明パネルの領域。開閉は Issue #26 で実装する -->
@@ -147,24 +148,7 @@
     <p>ヒットでカードを1枚引き、スタンドで手札を確定し、フォールドで勝負を降ります。</p>
   </section>
 
-  <script>
-    const cardRankNumbers = { A: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, J: 11, Q: 12, K: 13 };
-    const cardSuitNames = { SPADE: "spade", HEART: "heart", DIAMOND: "diamond", CLUB: "club" };
-
-    function cardImageUrl(card) {
-      const rankNumber = String(cardRankNumbers[card.rank]).padStart(2, "0");
-      const suitName = cardSuitNames[card.suit];
-      return `images/card_${suitName}_${rankNumber}.png`;
-    }
-
-    function renderCard(container, card) {
-      const image = document.createElement("img");
-      image.className = "card-image";
-      image.src = cardImageUrl(card);
-      image.alt = `${card.suit} ${card.rank}`;
-      container.appendChild(image);
-    }
-  </script>
+  <script src="game.js"></script>
 </body>
 
 </html>
