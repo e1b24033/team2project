@@ -42,10 +42,59 @@ function renderCard(container, card) {
   container.appendChild(image);
 }
 
+const stateEndpoint = "/game/state";
+
 function setActionButtonsDisabled(disabled) {
   document.querySelectorAll("[data-action]").forEach((button) => {
     button.disabled = disabled;
   });
+}
+
+// サーバーの状態で、まだ操作できるプレイヤーがいるときだけボタンを有効にする。
+function canAct(state) {
+  return state.status === "IN_PROGRESS"
+    && Array.isArray(state.playerStates)
+    && state.playerStates.some((player) => player.actionAllowed);
+}
+
+function showError(message) {
+  const error = document.querySelector("#action-error");
+  if (error) {
+    error.textContent = message;
+  } else if (message) {
+    console.error(message);
+  }
+}
+
+async function readErrorMessage(response) {
+  try {
+    const body = await response.json();
+    if (body && body.message) {
+      return body.message;
+    }
+  } catch (ignored) {
+    // JSONでない応答のときは番号だけを表示する
+  }
+  return `操作を送信できませんでした: ${response.status}`;
+}
+
+// 最新の状態を取り直して表示し、ボタンの有効/無効を決める。
+// 状態を取れなかったときは、操作できるか分からないのでボタンを無効のままにする。
+async function loadGameState() {
+  try {
+    const response = await fetch(stateEndpoint);
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+    const state = await response.json();
+    renderGameState(state);
+    setActionButtonsDisabled(!canAct(state));
+    return true;
+  } catch (exception) {
+    setActionButtonsDisabled(true);
+    showError(`${exception.message}(画面を再読み込みしてください)`);
+    return false;
+  }
 }
 
 function renderText(field, value) {
@@ -70,11 +119,9 @@ function renderGameState(state) {
   }
 
   if (Array.isArray(state.playerStates)) {
-    state.playerStates.forEach((player, index) => {
-      const slot = document.querySelector(`#player-${index + 1}`);
-      if (!slot) {
-        return;
-      }
+    // 参加者がいない枠は空にして、前の表示や見本のカードを残さない。
+    document.querySelectorAll(".player-slot").forEach((slot, index) => {
+      const player = state.playerStates[index] ?? {};
 
       slot.querySelector('[data-field="playerName"]').textContent = player.playerName ?? "-";
       slot.querySelector('[data-field="score"]').textContent = player.score ?? "-";
@@ -83,9 +130,9 @@ function renderGameState(state) {
       slot.querySelector('[data-field="payout"]').textContent = player.payout ?? "-";
 
       const hand = slot.querySelector('[data-field="hand"]');
-      if (hand && Array.isArray(player.hand)) {
+      if (hand) {
         hand.replaceChildren();
-        player.hand.forEach((card) => renderCard(hand, card));
+        (player.hand ?? []).forEach((card) => renderCard(hand, card));
       }
     });
   }
@@ -103,39 +150,32 @@ async function sendAction(action) {
 
   sending = true;
   setActionButtonsDisabled(true);
-
-  const error = document.querySelector("#action-error");
-  if (error) {
-    error.textContent = "";
-  }
+  showError("");
 
   try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ action })
-    });
+    const response = await fetch(endpoint, { method: "POST" });
 
     if (!response.ok) {
-      throw new Error(`操作を送信できませんでした: ${response.status}`);
+      throw new Error(await readErrorMessage(response));
     }
 
     const state = await response.json();
     renderGameState(state);
+    setActionButtonsDisabled(!canAct(state));
   } catch (exception) {
-    if (error) {
-      error.textContent = exception.message;
-    } else {
-      console.error(exception);
+    showError(exception.message);
+    // エラー時はボタンをそのまま戻さず、サーバーの状態を確かめてから決める。
+    const loaded = await loadGameState();
+    if (loaded) {
+      showError(exception.message);
     }
   } finally {
     sending = false;
-    setActionButtonsDisabled(false);
   }
 }
 
 document.querySelectorAll("[data-action]").forEach((button) => {
   button.addEventListener("click", () => sendAction(button.dataset.action));
 });
+
+loadGameState();

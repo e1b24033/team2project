@@ -85,4 +85,15 @@ class GameLayoutTest {
         .andExpect(content().string(containsString("button.disabled = disabled")))
         .andExpect(content().string(containsString("renderGameState(state)")));
   }
+
+  // AC1/リスク対策: 画面を開いたら状態を取得し、エラー時は状態を取り直してからボタンを決める
+  @Test
+  void gameScriptLoadsStateAndDoesNotBlindlyReenableButtonsOnError() throws Exception {
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("const stateEndpoint = \"/game/state\"")))
+        .andExpect(content().string(containsString("setActionButtonsDisabled(!canAct(state))")))
+        .andExpect(content().string(containsString("const loaded = await loadGameState()")))
+        .andExpect(content().string(containsString("player.actionAllowed")));
+  }
 }
