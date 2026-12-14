@@ -60,8 +60,40 @@ class GameLayoutTest {
         .andExpect(content().string(containsString("fold-image")))
         .andExpect(content().string(containsString("aria-label=\"Hit\"")))
         .andExpect(content().string(containsString("aria-label=\"Stand\"")))
-        .andExpect(content().string(containsString("aria-label=\"Fold\"")))
+        .andExpect(content().string(containsString("aria-label=\"Fold\"")));
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
         .andExpect(content().string(containsString("cardRankNumbers")))
         .andExpect(content().string(containsString("cardSuitNames")));
+  }
+
+  // AC1/AC2/AC3: 操作スクリプト、各操作、送信中のボタン無効化がある
+  @Test
+  void gamePageLoadsActionScriptAndDefinesAllOperations() throws Exception {
+    mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("<script src=\"game.js\"></script>")))
+        .andExpect(content().string(containsString("id=\"action-error\"")));
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("HIT: \"/game/hit\"")))
+        .andExpect(content().string(containsString("STAND: \"/game/stand\"")))
+        .andExpect(content().string(containsString("FOLD: \"/game/fold\"")))
+        .andExpect(content().string(containsString("let sending = false")))
+        .andExpect(content().string(containsString("button.disabled = disabled")))
+        .andExpect(content().string(containsString("renderGameState(state)")));
+  }
+
+  // AC1/リスク対策: 画面を開いたら状態を取得し、エラー時は状態を取り直してからボタンを決める
+  @Test
+  void gameScriptLoadsStateAndDoesNotBlindlyReenableButtonsOnError() throws Exception {
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("const stateEndpoint = \"/game/state\"")))
+        .andExpect(content().string(containsString("setActionButtonsDisabled(!canAct(state))")))
+        .andExpect(content().string(containsString("const loaded = await loadGameState()")))
+        .andExpect(content().string(containsString("player.actionAllowed")));
   }
 }

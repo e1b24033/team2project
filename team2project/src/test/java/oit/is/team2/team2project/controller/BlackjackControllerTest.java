@@ -1,0 +1,109 @@
+package oit.is.team2.team2project.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+
+import oit.is.team2.team2project.service.GameRoomService;
+
+// Issue #25: 画像ボタンから呼ぶ操作API。CSRFトークンなしのPOSTが通ることも確かめる。
+// 参加者とゲーム状態はアプリ全体で共有されるため、テストごとにコンテキストを作り直す。
+// (AFTER_EACH にして、ほかのテストクラスへ参加者を残さない)
+@SpringBootTest
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+class BlackjackControllerTest {
+
+  @Autowired
+  MockMvc mockMvc;
+
+  @Autowired
+  GameRoomService gameRoomService;
+
+  private void joinTwoPlayers() {
+    gameRoomService.join("alice");
+    gameRoomService.join("bob");
+  }
+
+  // AC1: ヒットで手札が1枚増え、得点が返る
+  @Test
+  void hitAddsCardAndReturnsScore() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(get("/game/state"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+        .andExpect(jsonPath("$.playerStates[0].hand.length()").value(2))
+        .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(true));
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].hand.length()").value(3))
+        .andExpect(jsonPath("$.playerStates[0].score").isNumber())
+        .andExpect(jsonPath("$.playerStates[0].action").value("HIT"));
+  }
+
+  // AC1: プレイヤー名なしの送信(画面からの送信)でも、操作できる最初のプレイヤーが対象になる
+  @Test
+  void hitWithoutPlayerNameTargetsFirstActivePlayer() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(post("/game/hit"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].action").value("HIT"))
+        .andExpect(jsonPath("$.playerStates[1].action").value("WAITING"));
+  }
+
+  // AC2: スタンドで状態が更新され、以後は操作不可になる
+  @Test
+  void standUpdatesActionAndDisallowsFurtherActions() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(post("/game/stand").param("playerName", "alice"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].action").value("STAND"))
+        .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(false));
+  }
+
+  // AC2: フォールドで状態が更新される
+  @Test
+  void foldUpdatesAction() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(post("/game/fold").param("playerName", "bob"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[1].action").value("FOLD"));
+  }
+
+  // リスク対策: 受け付けられない操作は 409 と理由を返す(500にしない)
+  @Test
+  void rejectedActionReturnsConflictWithMessage() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(post("/game/stand").param("playerName", "alice"))
+        .andExpect(status().isOk());
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").isString());
+  }
+
+  @Test
+  void unknownPlayerReturnsConflict() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(post("/game/hit").param("playerName", "carol"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("参加プレイヤーではありません: carol"));
+  }
+
+  @Test
+  void stateWithTooFewPlayersReturnsConflict() throws Exception {
+    gameRoomService.join("alice");
+    mockMvc.perform(get("/game/state"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("ゲームを開始するには参加者が不足しています。"));
+  }
+}
