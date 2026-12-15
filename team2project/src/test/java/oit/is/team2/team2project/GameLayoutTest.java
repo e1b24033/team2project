@@ -1,6 +1,7 @@
 package oit.is.team2.team2project;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -113,5 +114,21 @@ class GameLayoutTest {
         .andExpect(content().string(containsString("helpToggle.addEventListener")))
         .andExpect(content().string(containsString("aria-expanded")))
         .andExpect(content().string(containsString("hidden")));
+  }
+
+  // Issue #59 AC2/AC3: 各プレイヤー枠に持ち金欄があり、状態取得のたびにサーバーの値を表示する
+  @Test
+  void gamePageShowsBalanceForEachPlayer() throws Exception {
+    String html = mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString();
+    int balanceFields = html.split("data-field=\"balance\"", -1).length - 1;
+    assertEquals(BlackjackGame.MAX_PLAYERS, balanceFields);
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString(
+            "slot.querySelector('[data-field=\"balance\"]').textContent = player.balance ?? \"-\"")))
+        .andExpect(content().string(containsString("setInterval(loadGameState, 10000)")));
   }
 }

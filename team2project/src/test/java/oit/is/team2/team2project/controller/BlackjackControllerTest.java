@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
+import oit.is.team2.team2project.model.ChipMapper;
 import oit.is.team2.team2project.service.GameRoomService;
 
 // Issue #25: 画像ボタンから呼ぶ操作API。CSRFトークンなしのPOSTが通ることも確かめる。
@@ -27,6 +28,9 @@ class BlackjackControllerTest {
 
   @Autowired
   GameRoomService gameRoomService;
+
+  @Autowired
+  ChipMapper chipMapper;
 
   private void joinTwoPlayers() {
     gameRoomService.join("alice");
@@ -105,5 +109,33 @@ class BlackjackControllerTest {
     mockMvc.perform(get("/game/state"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("ゲームを開始するには参加者が不足しています。"));
+  }
+
+  // Issue #59 AC1/AC2: 参加したプレイヤーごとに初期持ち金500が状態に含まれる
+  @Test
+  void stateIncludesInitialBalanceForEachPlayer() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(get("/game/state"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].playerName").value("alice"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[1].playerName").value("bob"))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(500));
+  }
+
+  // Issue #59 AC3: 支払い・返却・精算で残高が更新されたあとの再取得では更新後の値が返る
+  @Test
+  void stateReflectsUpdatedBalance() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(get("/game/state"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(500));
+
+    chipMapper.updateBalance("alice", 400);
+    chipMapper.updateBalance("bob", 650);
+
+    mockMvc.perform(get("/game/state"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].balance").value(400))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(650));
   }
 }
