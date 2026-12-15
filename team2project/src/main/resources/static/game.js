@@ -124,6 +124,8 @@ function renderGameState(state) {
       const player = state.playerStates[index] ?? {};
 
       slot.querySelector('[data-field="playerName"]').textContent = player.playerName ?? "-";
+      // 持ち金はサーバーが返す保存済みの値をそのまま表示し、画面側では計算しない。
+      slot.querySelector('[data-field="balance"]').textContent = player.balance ?? "-";
       slot.querySelector('[data-field="score"]').textContent = player.score ?? "-";
       slot.querySelector('[data-field="action"]').textContent = player.action ?? "-";
       slot.querySelector('[data-field="outcome"]').textContent = player.outcome ?? "-";

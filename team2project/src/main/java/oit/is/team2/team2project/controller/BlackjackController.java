@@ -101,7 +101,9 @@ public class BlackjackController {
             player.getAction().name(),
             player.getOutcome() == null ? null : player.getOutcome().name(),
             player.getPayout(),
-            source.isActionAllowed(player.getPlayerName())))
+            source.isActionAllowed(player.getPlayerName()),
+            // Issue #59: 支払い・返却・精算後の値を表示するため、毎回DBの残高を読む
+            gameRoomService.getBalance(player.getPlayerName())))
         .toList();
 
     return new GameState(
@@ -125,7 +127,8 @@ public class BlackjackController {
       String action,
       String outcome,
       int payout,
-      boolean actionAllowed) {
+      boolean actionAllowed,
+      Integer balance) {
   }
 
   public record ErrorResponse(String message) {
