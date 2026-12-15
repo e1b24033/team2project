@@ -96,4 +96,22 @@ class GameLayoutTest {
         .andExpect(content().string(containsString("const loaded = await loadGameState()")))
         .andExpect(content().string(containsString("player.actionAllowed")));
   }
+
+  // AC: 10秒ごとにゲーム状態を取得し、説明パネルを開閉できる
+  @Test
+  void gamePagePollsStateAndHasToggleableHelpPanel() throws Exception {
+    mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("id=\"help-toggle\"")))
+        .andExpect(content().string(containsString("aria-expanded=\"false\"")))
+        .andExpect(content().string(containsString("id=\"help-content\"")))
+        .andExpect(content().string(containsString("game.css")));
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("setInterval(loadGameState, 10000)")))
+        .andExpect(content().string(containsString("helpToggle.addEventListener")))
+        .andExpect(content().string(containsString("aria-expanded")))
+        .andExpect(content().string(containsString("hidden")));
+  }
 }
