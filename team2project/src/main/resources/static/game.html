@@ -6,63 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ゲーム画面</title>
   <!-- 本格的なスタイルは game.css（Issue #26）で定義する。ここでは参加者を区別する最小限の指定だけ置く -->
-  <style>
-    .player-slot {
-      border: 3px solid #999;
-      padding: 8px;
-      margin: 8px 0;
-    }
-
-    .player-slot--1 {
-      border-color: #d33;
-    }
-
-    .player-slot--2 {
-      border-color: #36c;
-    }
-
-    .player-slot--3 {
-      border-color: #2a2;
-    }
-
-    .player-slot--4 {
-      border-color: #c80;
-    }
-
-    .player-label {
-      font-weight: bold;
-      margin-right: 8px;
-    }
-
-    .game-image {
-      display: inline-block;
-      width: 64px;
-      height: 64px;
-      vertical-align: middle;
-      background-repeat: no-repeat;
-    }
-
-    .card-image {
-      width: 80px;
-      height: 112px;
-      object-fit: contain;
-    }
-
-    .hit-image {
-      background-image: url("images/game-assets.png");
-      background-position: -64px 0;
-    }
-
-    .stand-image {
-      background-image: url("images/game-assets.png");
-      background-position: -128px 0;
-    }
-
-    .fold-image {
-      background-image: url("images/game-assets.png");
-      background-position: -192px 0;
-    }
-  </style>
+  <link rel="stylesheet" href="game.css">
 </head>
 
 <body>
@@ -144,8 +88,11 @@
 
   <!-- 説明パネルの領域。開閉は Issue #26 で実装する -->
   <section id="help-panel">
-    <h2>遊び方</h2>
-    <p>ヒットでカードを1枚引き、スタンドで手札を確定し、フォールドで勝負を降ります。</p>
+    <button type="button" id="help-toggle" aria-controls="help-content" aria-expanded="false">遊び方を表示</button>
+    <div id="help-content" hidden>
+      <h2>遊び方</h2>
+      <p>ヒットでカードを1枚引き、スタンドで手札を確定し、フォールドで勝負を降ります。</p>
+    </div>
   </section>
 
   <script src="game.js"></script>

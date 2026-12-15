@@ -178,4 +178,17 @@ document.querySelectorAll("[data-action]").forEach((button) => {
   button.addEventListener("click", () => sendAction(button.dataset.action));
 });
 
+const helpToggle = document.querySelector("#help-toggle");
+const helpContent = document.querySelector("#help-content");
+
+if (helpToggle && helpContent) {
+  helpToggle.addEventListener("click", () => {
+    const isOpen = helpToggle.getAttribute("aria-expanded") === "true";
+    helpToggle.setAttribute("aria-expanded", String(!isOpen));
+    helpToggle.textContent = isOpen ? "遊び方を表示" : "遊び方を閉じる";
+    helpContent.hidden = isOpen;
+  });
+}
+
 loadGameState();
+setInterval(loadGameState, 10000);
