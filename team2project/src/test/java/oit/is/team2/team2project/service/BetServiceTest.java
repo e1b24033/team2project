@@ -229,4 +229,49 @@ class BetServiceTest {
     assertEquals(0, chipMapper.selectByPlayerName("player1").getBalance());
     assertFalse(bet.isReturned());
   }
+
+  @Test
+  void プレイヤーが自ターンで範囲内の掛け金を支払える() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 100));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    assertTrue(service.initializePlayerBets().success());
+    BetService.BetResult firstResult = service.payPlayerBet("player1", 30);
+
+    assertTrue(firstResult.success());
+    assertEquals(30, firstResult.amount());
+    assertEquals(70, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals("player2", service.getCurrentBetPlayerName());
+    assertFalse(service.areAllBetsPaid());
+
+    assertTrue(service.payPlayerBet("player2", 20).success());
+    assertEquals(80, chipMapper.selectByPlayerName("player2").getBalance());
+    assertTrue(service.areAllBetsPaid());
+  }
+
+  @Test
+  void 掛け金が範囲外なら支払わず自ターンを進めない() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 100));
+    BetService service = new BetService(room, chipMapper, new Random());
+    service.initializePlayerBets();
+
+    assertFalse(service.payPlayerBet("player1", 0).success());
+    assertFalse(service.payPlayerBet("player1", 101).success());
+    assertEquals(100, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals("player1", service.getCurrentBetPlayerName());
+  }
+
+  @Test
+  void 自ターン以外や支払い済みプレイヤーは再支払できない() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 100, "player2", 100));
+    BetService service = new BetService(room, chipMapper, new Random());
+    service.initializePlayerBets();
+
+    assertFalse(service.payPlayerBet("player2", 10).success());
+    assertTrue(service.payPlayerBet("player1", 10).success());
+    assertFalse(service.payPlayerBet("player1", 10).success());
+  }
 }

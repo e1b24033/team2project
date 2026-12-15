@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import oit.is.team2.team2project.model.ChipMapper;
 import oit.is.team2.team2project.service.GameRoomService;
+import oit.is.team2.team2project.service.BetService;
 
 // Issue #25: 画像ボタンから呼ぶ操作API。CSRFトークンなしのPOSTが通ることも確かめる。
 // 参加者とゲーム状態はアプリ全体で共有されるため、テストごとにコンテキストを作り直す。
@@ -32,15 +33,30 @@ class BlackjackControllerTest {
   @Autowired
   ChipMapper chipMapper;
 
+  @Autowired
+  BetService betService;
+
   private void joinTwoPlayers() {
     gameRoomService.join("alice");
     gameRoomService.join("bob");
   }
 
+  private void joinTwoPlayersWithPaidBets() {
+    joinTwoPlayers();
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+  }
+
+  private void payAnteToBothPlayers() {
+    betService.payPlayerBet("alice", 100);
+    betService.payPlayerBet("bob", 100);
+  }
+
   // AC1: ヒットで手札が1枚増え、得点が返る
   @Test
   void hitAddsCardAndReturnsScore() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(get("/game/state"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
@@ -57,7 +73,7 @@ class BlackjackControllerTest {
   // AC1: プレイヤー名なしの送信(画面からの送信)でも、操作できる最初のプレイヤーが対象になる
   @Test
   void hitWithoutPlayerNameTargetsFirstActivePlayer() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(post("/game/hit"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].action").value("HIT"))
@@ -67,7 +83,7 @@ class BlackjackControllerTest {
   // AC2: スタンドで状態が更新され、以後は操作不可になる
   @Test
   void standUpdatesActionAndDisallowsFurtherActions() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(post("/game/stand").param("playerName", "alice"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].action").value("STAND"))
@@ -77,7 +93,7 @@ class BlackjackControllerTest {
   // AC2: フォールドで状態が更新される
   @Test
   void foldUpdatesAction() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(post("/game/fold").param("playerName", "bob"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[1].action").value("FOLD"));
@@ -86,7 +102,7 @@ class BlackjackControllerTest {
   // リスク対策: 受け付けられない操作は 409 と理由を返す(500にしない)
   @Test
   void rejectedActionReturnsConflictWithMessage() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(post("/game/stand").param("playerName", "alice"))
         .andExpect(status().isOk());
 
@@ -97,7 +113,7 @@ class BlackjackControllerTest {
 
   @Test
   void unknownPlayerReturnsConflict() throws Exception {
-    joinTwoPlayers();
+    joinTwoPlayersWithPaidBets();
     mockMvc.perform(post("/game/hit").param("playerName", "carol"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("参加プレイヤーではありません: carol"));
@@ -137,5 +153,40 @@ class BlackjackControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].balance").value(400))
         .andExpect(jsonPath("$.playerStates[1].balance").value(650));
+  }
+
+  @Test
+  void playerCanPayBetWithinBalanceAndOutOfTurnIsRejected() throws Exception {
+    gameRoomService.join("alice");
+    gameRoomService.join("bob");
+    betService.initializePlayerBets();
+
+    mockMvc.perform(post("/game/bet").param("playerName", "bob").param("amount", "10"))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "501"))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "10"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.bettingPhase").value(true))
+        .andExpect(jsonPath("$.currentBetPlayerName").value("bob"));
+  }
+
+  @Test
+  void cardOperationIsRejectedUntilAllBetsArePaid() throws Exception {
+    gameRoomService.join("alice");
+    gameRoomService.join("bob");
+    betService.initializePlayerBets();
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("全てのプレイヤーが掛け金を支払うまで操作できません。"));
+
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+        .andExpect(status().isOk());
   }
 }
