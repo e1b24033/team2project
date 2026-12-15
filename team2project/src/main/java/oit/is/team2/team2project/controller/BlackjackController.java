@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import oit.is.team2.team2project.model.BlackjackGame;
 import oit.is.team2.team2project.model.Player;
+import oit.is.team2.team2project.model.Bet;
 import oit.is.team2.team2project.service.BlackjackService;
 import oit.is.team2.team2project.service.GameRoomService;
+import oit.is.team2.team2project.service.BetService;
 
 // Issue #25: ゲーム画面の画像ボタンから呼ぶ操作API。
 // ルール処理は BlackjackService に任せ、ここでは呼び出しと結果のJSON化だけを行う。
@@ -21,13 +23,27 @@ import oit.is.team2.team2project.service.GameRoomService;
 public class BlackjackController {
   private final GameRoomService gameRoomService;
   private final BlackjackService blackjackService;
+  private final BetService betService;
   private final BlackjackService.CardSupplier cardSupplier;
   private BlackjackGame game;
 
-  public BlackjackController(GameRoomService gameRoomService, BlackjackService blackjackService) {
+  public BlackjackController(GameRoomService gameRoomService, BlackjackService blackjackService,
+      BetService betService) {
     this.gameRoomService = gameRoomService;
     this.blackjackService = blackjackService;
+    this.betService = betService;
     this.cardSupplier = BlackjackService.shuffledDeckSupplier();
+  }
+
+  @PostMapping("/game/bet")
+  public synchronized GameState bet(@RequestParam String playerName,
+      @RequestParam Integer amount) {
+    ensureGame();
+    BetService.BetResult result = betService.payPlayerBet(playerName, amount);
+    if (!result.success()) {
+      throw new IllegalArgumentException(result.message());
+    }
+    return toGameState(game);
   }
 
   @GetMapping("/game/state")
@@ -39,6 +55,7 @@ public class BlackjackController {
   @PostMapping("/game/hit")
   public synchronized GameState hit(@RequestParam(required = false) String playerName) {
     ensureGame();
+    ensureBettingComplete();
     blackjackService.hit(game, resolvePlayerName(playerName), cardSupplier);
     return toGameState(game);
   }
@@ -46,6 +63,7 @@ public class BlackjackController {
   @PostMapping("/game/stand")
   public synchronized GameState stand(@RequestParam(required = false) String playerName) {
     ensureGame();
+    ensureBettingComplete();
     blackjackService.stand(game, resolvePlayerName(playerName));
     return toGameState(game);
   }
@@ -53,6 +71,7 @@ public class BlackjackController {
   @PostMapping("/game/fold")
   public synchronized GameState fold(@RequestParam(required = false) String playerName) {
     ensureGame();
+    ensureBettingComplete();
     blackjackService.fold(game, resolvePlayerName(playerName));
     return toGameState(game);
   }
@@ -73,6 +92,16 @@ public class BlackjackController {
       throw new IllegalStateException("ゲームを開始するには参加者が不足しています。");
     }
     game = blackjackService.dealInitialCards(players, cardSupplier);
+    BetService.BetResult betResult = betService.initializePlayerBets();
+    if (!betResult.success()) {
+      throw new IllegalStateException(betResult.message());
+    }
+  }
+
+  private void ensureBettingComplete() {
+    if (!betService.areAllBetsPaid()) {
+      throw new IllegalStateException("全てのプレイヤーが掛け金を支払うまで操作できません。");
+    }
   }
 
   // プレイヤー名の指定がなければ、まだ操作できる最初のプレイヤーを対象にする。
@@ -93,23 +122,35 @@ public class BlackjackController {
   }
 
   private GameState toGameState(BlackjackGame source) {
+    boolean bettingPhase = !betService.areAllBetsPaid();
+    String currentBetPlayerName = betService.getCurrentBetPlayerName();
+
     List<PlayerState> players = source.getPlayerStates().stream()
-        .map(player -> new PlayerState(
-            player.getPlayerName(),
-            player.getHand(),
-            player.getScore(),
-            player.getAction().name(),
-            player.getOutcome() == null ? null : player.getOutcome().name(),
-            player.getPayout(),
-            source.isActionAllowed(player.getPlayerName()),
-            // Issue #59: 支払い・返却・精算後の値を表示するため、毎回DBの残高を読む
-            gameRoomService.getBalance(player.getPlayerName())))
+        .map(player -> {
+          Bet bet = betService.getBets().stream()
+              .filter(candidate -> candidate.getPlayerName().equals(player.getPlayerName()))
+              .findFirst()
+              .orElse(null);
+          return new PlayerState(
+              player.getPlayerName(),
+              player.getHand(),
+              player.getScore(),
+              player.getAction().name(),
+              player.getOutcome() == null ? null : player.getOutcome().name(),
+              player.getPayout(),
+              source.isActionAllowed(player.getPlayerName()),
+              gameRoomService.getBalance(player.getPlayerName()),
+              bet == null ? null : bet.getAmount(),
+              bet != null && bet.isPaid());
+        })
         .toList();
 
     return new GameState(
         source.getStatus().name(),
         source.getDealerHand(),
         source.getDealerScore(),
+        bettingPhase,
+        currentBetPlayerName,
         players);
   }
 
@@ -117,6 +158,8 @@ public class BlackjackController {
       String status,
       List<BlackjackGame.Card> dealerHand,
       int dealerScore,
+      boolean bettingPhase,
+      String currentBetPlayerName,
       List<PlayerState> playerStates) {
   }
 
@@ -128,7 +171,9 @@ public class BlackjackController {
       String outcome,
       int payout,
       boolean actionAllowed,
-      Integer balance) {
+      Integer balance,
+      Integer betAmount,
+      boolean betPaid) {
   }
 
   public record ErrorResponse(String message) {

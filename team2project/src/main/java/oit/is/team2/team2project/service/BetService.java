@@ -132,6 +132,86 @@ public class BetService {
     return BetResult.ok(refundAmount);
   }
 
+  public synchronized BetResult initializePlayerBets() {
+    if (chipMapper == null) {
+      return BetResult.failure("チップ残高を更新できません。");
+    }
+    if (!gameRoom.getBets().isEmpty()) {
+      return BetResult.ok(0);
+    }
+
+    int count = gameRoom.getPlayerCount();
+    if (count < GameRoom.MIN_PLAYERS || count > GameRoom.MAX_PLAYERS) {
+      return BetResult.failure("掛け金フェーズを開始するには2人以上4人以下の参加が必要です。");
+    }
+
+    ArrayList<Bet> bets = new ArrayList<>();
+    for (Player player : gameRoom.getPlayers()) {
+      bets.add(new Bet(player.getName(), 1));
+    }
+    gameRoom.setBets(bets);
+    return BetResult.ok(0);
+  }
+
+  public synchronized String getCurrentBetPlayerName() {
+    return gameRoom.getBets().stream()
+        .filter(bet -> !bet.isPaid())
+        .map(Bet::getPlayerName)
+        .findFirst()
+        .orElse(null);
+  }
+
+  public synchronized boolean areAllBetsPaid() {
+    List<Bet> bets = gameRoom.getBets();
+    return !bets.isEmpty() && bets.stream().allMatch(Bet::isPaid);
+  }
+
+  @Transactional
+  public synchronized BetResult payPlayerBet(String playerName, Integer amount) {
+    if (playerName == null || playerName.isBlank()) {
+      return BetResult.failure("掛け金を支払うプレイヤーを指定してください。");
+    }
+    if (amount == null) {
+      return BetResult.failure("掛け金を入力してください。");
+    }
+
+    String currentPlayerName = getCurrentBetPlayerName();
+    if (currentPlayerName == null) {
+      return BetResult.failure("全プレイヤーの掛け金支払いが完了しています。");
+    }
+    if (!Objects.equals(currentPlayerName, playerName)) {
+      return BetResult.failure("掛け金を支払えるターンではありません: " + playerName);
+    }
+
+    Bet bet = gameRoom.getBets().stream()
+        .filter(candidate -> Objects.equals(candidate.getPlayerName(), playerName))
+        .findFirst()
+        .orElse(null);
+    if (bet == null) {
+      return BetResult.failure("掛け金を支払うプレイヤーが見つかりません: " + playerName);
+    }
+    if (chipMapper == null) {
+      return BetResult.failure("チップ残高を更新できません。");
+    }
+
+    Chip chip = chipMapper.selectByPlayerName(playerName);
+    if (chip == null) {
+      return BetResult.failure(playerName + "のチップ残高が登録されていません。");
+    }
+    if (amount < 1 || amount > chip.getBalance()) {
+      return BetResult.failure("掛け金は1から" + chip.getBalance() + "チップの範囲で入力してください。");
+    }
+
+    int updatedRows = chipMapper.updateBalance(playerName, chip.getBalance() - amount);
+    if (updatedRows != 1) {
+      return BetResult.failure(playerName + "のチップ残高を更新できませんでした。");
+    }
+
+    bet.setAmount(amount);
+    bet.setPaid(true);
+    return BetResult.ok(amount);
+  }
+
   public record BetResult(boolean success, int amount, String message) {
     public static BetResult ok(int amount) {
       return new BetResult(true, amount, null);

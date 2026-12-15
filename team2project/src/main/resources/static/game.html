@@ -80,6 +80,14 @@
     </article>
   </section>
 
+  <!-- 掛け金入力欄と確定ボタンをゲーム画面へ追加 -->
+  <div id="bet-area">
+    <label for="bet-amount">掛け金</label>
+    <input type="number" id="bet-amount" min="1" step="1" value="1">
+    <button type="button" id="bet-button">掛け金を支払う</button>
+    <span id="bet-status"></span>
+  </div>
+
   <!-- 操作ボタンの領域。画像は Issue #24、API送信は Issue #25 で実装する -->
   <section id="action-area">
     <h2>操作</h2>

@@ -53,6 +53,7 @@ function setActionButtonsDisabled(disabled) {
 // サーバーの状態で、まだ操作できるプレイヤーがいるときだけボタンを有効にする。
 function canAct(state) {
   return state.status === "IN_PROGRESS"
+    && !state.bettingPhase
     && Array.isArray(state.playerStates)
     && state.playerStates.some((player) => player.actionAllowed);
 }
@@ -88,6 +89,7 @@ async function loadGameState() {
     }
     const state = await response.json();
     renderGameState(state);
+    renderBetState(state);
     setActionButtonsDisabled(!canAct(state));
     return true;
   } catch (exception) {
@@ -140,6 +142,33 @@ function renderGameState(state) {
   }
 }
 
+function renderBetState(state) {
+  const betArea = document.querySelector("#bet-area");
+  const betAmount = document.querySelector("#bet-amount");
+  const betButton = document.querySelector("#bet-button");
+  const betStatus = document.querySelector("#bet-status");
+  if (!betArea || !betAmount || !betButton || !betStatus) {
+    return;
+  }
+
+  if (!state.bettingPhase) {
+    betArea.hidden = true;
+    betStatus.textContent = "";
+    return;
+  }
+
+  betArea.hidden = false;
+  const currentPlayer = (state.playerStates ?? []).find((player) =>
+    player.playerName === state.currentBetPlayerName);
+  const maximum = currentPlayer?.balance ?? 1;
+  betAmount.min = "1";
+  betAmount.max = String(maximum);
+  betAmount.step = "1";
+  betAmount.disabled = false;
+  betButton.disabled = false;
+  betStatus.textContent = `${state.currentBetPlayerName ?? "プレイヤー"}の掛け金を支払う（持ち金上限: ${maximum}）`;
+}
+
 async function sendAction(action) {
   if (sending) {
     return;
@@ -163,6 +192,7 @@ async function sendAction(action) {
 
     const state = await response.json();
     renderGameState(state);
+    renderBetState(state);
     setActionButtonsDisabled(!canAct(state));
   } catch (exception) {
     showError(exception.message);
@@ -173,6 +203,51 @@ async function sendAction(action) {
     }
   } finally {
     sending = false;
+  }
+}
+
+async function sendBet() {
+  const betAmount = document.querySelector("#bet-amount");
+  const betButton = document.querySelector("#bet-button");
+  if (!betAmount || !betButton) {
+    return;
+  }
+
+  const amount = Number(betAmount.value);
+  if (!Number.isInteger(amount) || amount < 1) {
+    showError("掛け金は1チップ以上の整数で入力してください。");
+    return;
+  }
+
+  betButton.disabled = true;
+  showError("");
+  try {
+    const stateResponse = await fetch("/game/state");
+    if (!stateResponse.ok) {
+      throw new Error(await readErrorMessage(stateResponse));
+    }
+    const state = await stateResponse.json();
+    const playerName = state.currentBetPlayerName;
+    if (!playerName) {
+      throw new Error("掛け金支払いターンを取得できませんでした。");
+    }
+
+    const response = await fetch(`/game/bet?playerName=${encodeURIComponent(playerName)}&amount=${amount}`, {
+      method: "POST"
+    });
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    const nextState = await response.json();
+    renderGameState(nextState);
+    renderBetState(nextState);
+    setActionButtonsDisabled(!canAct(nextState));
+  } catch (exception) {
+    showError(exception.message);
+    await loadGameState();
+  } finally {
+    betButton.disabled = false;
   }
 }
 
@@ -194,3 +269,8 @@ if (helpToggle && helpContent) {
 
 loadGameState();
 setInterval(loadGameState, 10000);
+
+const betButton = document.querySelector("#bet-button");
+if (betButton) {
+  betButton.addEventListener("click", sendBet);
+}

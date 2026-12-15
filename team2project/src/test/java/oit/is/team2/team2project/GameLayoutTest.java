@@ -131,4 +131,21 @@ class GameLayoutTest {
             "slot.querySelector('[data-field=\"balance\"]').textContent = player.balance ?? \"-\"")))
         .andExpect(content().string(containsString("setInterval(loadGameState, 10000)")));
   }
+
+  // Issue #62: 掛け金入力と支払いフェーズ、未払い時のカード操作ゲートがある
+  @Test
+  void gamePageHasBetInputAndPaymentPhaseGate() throws Exception {
+    mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("id=\"bet-area\"")))
+        .andExpect(content().string(containsString("id=\"bet-amount\"")))
+        .andExpect(content().string(containsString("id=\"bet-button\"")));
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("renderBetState(state)")))
+        .andExpect(content().string(containsString("/game/bet")))
+        .andExpect(content().string(containsString("state.bettingPhase")))
+        .andExpect(content().string(containsString("!state.bettingPhase")));
+  }
 }
