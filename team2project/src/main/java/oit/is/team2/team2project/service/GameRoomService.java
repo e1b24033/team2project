@@ -30,6 +30,11 @@ public class GameRoomService {
   }
 
   public synchronized Player join(String name) {
+    boolean duplicate = gameRoom.getPlayers().stream()
+        .anyMatch(player -> player.getName().equals(name));
+    if (duplicate) {
+      throw new IllegalStateException("このプレイヤー名はすでに参加しています。");
+    }
     if (gameRoom.getPlayerCount() >= GameRoom.MAX_PLAYERS) {
       throw new IllegalStateException("満員です。これ以上参加できません。");
     }
