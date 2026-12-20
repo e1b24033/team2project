@@ -49,9 +49,6 @@ public class GameRoomController {
       }
       return "room.html";
     } catch (IllegalStateException e) {
-      if (e.getMessage().equals("このプレイヤー名はすでに参加しています。")) {
-        session.setAttribute("name", playerName);
-      }
       model.addAttribute("errorMessage", e.getMessage());
       return "index.html";
     }

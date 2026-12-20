@@ -209,7 +209,7 @@ class GameRoomControllerTest {
         .andReturn().getRequest().getSession();
 
     assertEquals(1, gameRoom.getPlayerCount());
-    assertEquals("alice", session.getAttribute("name"));
+    assertEquals(null, session.getAttribute("name"));
   }
 
   // Issue #70 AC1: 成功時だけブラウザーセッションへプレイヤー名を保存する
