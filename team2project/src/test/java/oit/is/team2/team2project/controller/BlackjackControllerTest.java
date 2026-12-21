@@ -243,4 +243,23 @@ class BlackjackControllerTest {
         .andExpect(jsonPath("$.playerStates[0].action").value("STAND"))
         .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(false));
   }
+
+  @Test
+  void separateBrowserSessionsRejectOutOfTurnAndUnlinkedActions() throws Exception {
+    MockHttpSession aliceSession = sessionFor("alice");
+    MockHttpSession bobSession = sessionFor("bob");
+
+    gameRoomService.join("alice");
+    gameRoomService.join("bob");
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(bobSession))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(new MockHttpSession()))
+        .andExpect(status().isUnauthorized());
+  }
 }
