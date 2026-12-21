@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -189,5 +190,56 @@ class GameRoomControllerTest {
     mockMvc.perform(get("/room"))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/game.html"));
+  }
+
+  @Test
+  void joinSavesSession() throws Exception {
+    MockHttpSession session = (MockHttpSession) mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()))
+        .andReturn().getRequest().getSession();
+
+    assertEquals("alice", session.getAttribute("name"));
+  }
+
+  @Test
+  void joinRejectsDuplicateSessions() throws Exception {
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()));
+    MockHttpSession session = (MockHttpSession) mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("index.html"))
+        .andReturn().getRequest().getSession();
+
+    assertEquals(1, gameRoom.getPlayerCount());
+    assertEquals(null, session.getAttribute("name"));
+  }
+
+  // Issue #70 AC1: 成功時だけブラウザーセッションへプレイヤー名を保存する
+  @Test
+  void joinStoresPlayerNameInBrowserSession() throws Exception {
+    MockHttpSession session = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(session))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    assertEquals("alice", session.getAttribute("playerName"));
+  }
+
+  // Issue #70 AC2: 別ブラウザーセッションから同名参加しても重複登録しない
+  @Test
+  void duplicateNameFromAnotherSessionDoesNotRegisterAgain() throws Exception {
+    MockHttpSession firstSession = new MockHttpSession();
+    MockHttpSession secondSession = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(firstSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(secondSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("index.html"))
+        .andExpect(content().string(containsString("すでに参加しています")));
+
+    assertEquals(1, gameRoom.getPlayerCount());
+    assertEquals(null, secondSession.getAttribute("playerName"));
   }
 }

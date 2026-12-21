@@ -142,4 +142,18 @@ class GameRoomServiceTest {
         () -> service.getPlayers().add(new Player("mallory")));
     assertEquals(1, room.getPlayerCount());
   }
+
+  // Issue #70 AC2: 同じプレイヤー名は重複登録しない
+  @Test
+  void joinRejectsDuplicatePlayerName() {
+    GameRoom room = new GameRoom();
+    GameRoomService service = new GameRoomService(room);
+    service.join("alice");
+
+    IllegalStateException exception = assertThrows(IllegalStateException.class,
+        () -> service.join("alice"));
+
+    assertEquals("このプレイヤー名はすでに参加しています。", exception.getMessage());
+    assertEquals(1, room.getPlayerCount());
+  }
 }

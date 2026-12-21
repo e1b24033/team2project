@@ -1,5 +1,6 @@
 package oit.is.team2.team2project.controller;
 
+import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +24,7 @@ public class GameRoomController {
   }
 
   @PostMapping("/room/join")
-  public String join(@RequestParam(defaultValue = "") String name, ModelMap model) {
+  public String join(@RequestParam(defaultValue = "") String name, ModelMap model, HttpSession session) {
     String playerName = name.strip();
     if (playerName.isEmpty()) {
       model.addAttribute("errorMessage", "名前を入力してください。");
@@ -31,7 +32,15 @@ public class GameRoomController {
     }
 
     try {
+      String sessionPlayerName = (String) session.getAttribute("playerName");
+      if (sessionPlayerName != null) {
+        model.addAttribute("errorMessage", "このブラウザーはすでに参加しています: " + sessionPlayerName);
+        return "index.html";
+      }
+
       Player player = gameRoomService.join(playerName);
+      session.setAttribute("name", playerName);
+      session.setAttribute("playerName", playerName);
       model.addAttribute("player", player);
       model.addAttribute("players", gameRoomService.getPlayers());
       model.addAttribute("started", gameRoomService.isStarted());
