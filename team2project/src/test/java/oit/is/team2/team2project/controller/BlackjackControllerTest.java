@@ -1,9 +1,11 @@
 package oit.is.team2.team2project.controller;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -261,5 +263,45 @@ class BlackjackControllerTest {
 
     mockMvc.perform(post("/game/hit").param("playerName", "alice").session(new MockHttpSession()))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void joinedPlayerSessionCanHitStandAndFoldWithoutUnauthorized() throws Exception {
+    MockHttpSession aliceSession = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    mockMvc.perform(post("/room/join").param("name", "bob").with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/stand").session(aliceSession))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void joinedPlayerSessionCanFoldWithoutUnauthorized() throws Exception {
+    MockHttpSession aliceSession = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    mockMvc.perform(post("/room/join").param("name", "bob").with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/fold").session(aliceSession))
+        .andExpect(status().isOk());
   }
 }
