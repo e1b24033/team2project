@@ -242,10 +242,9 @@ public class BlackjackGame {
 
   public boolean areAllPlayerActionsComplete() {
     return status == GameStatus.IN_PROGRESS && !playerStates.isEmpty()
-        && playerStates.values().stream().allMatch(state ->
-            state.getAction() == Action.STAND
-                || state.getAction() == Action.FOLD
-                || state.getScore() > 21);
+        && playerStates.values().stream().allMatch(state -> state.getAction() == Action.STAND
+            || state.getAction() == Action.FOLD
+            || state.getScore() > 21);
   }
 
   public List<Card> getDealerHand() {
