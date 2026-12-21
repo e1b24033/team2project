@@ -1,9 +1,11 @@
 package oit.is.team2.team2project.controller;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpSession;
 
 import oit.is.team2.team2project.model.ChipMapper;
 import oit.is.team2.team2project.service.GameRoomService;
@@ -53,17 +56,23 @@ class BlackjackControllerTest {
     betService.payPlayerBet("bob", 100);
   }
 
+  private MockHttpSession sessionFor(String playerName) {
+    MockHttpSession session = new MockHttpSession();
+    session.setAttribute("playerName", playerName);
+    return session;
+  }
+
   // AC1: ヒットで手札が1枚増え、得点が返る
   @Test
   void hitAddsCardAndReturnsScore() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(get("/game/state"))
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
         .andExpect(jsonPath("$.playerStates[0].hand.length()").value(2))
         .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(true));
 
-    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(sessionFor("alice")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].hand.length()").value(3))
         .andExpect(jsonPath("$.playerStates[0].score").isNumber())
@@ -74,7 +83,7 @@ class BlackjackControllerTest {
   @Test
   void hitWithoutPlayerNameTargetsFirstActivePlayer() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(post("/game/hit"))
+    mockMvc.perform(post("/game/hit").session(sessionFor("alice")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].action").value("HIT"))
         .andExpect(jsonPath("$.playerStates[1].action").value("WAITING"));
@@ -84,7 +93,7 @@ class BlackjackControllerTest {
   @Test
   void standUpdatesActionAndDisallowsFurtherActions() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(post("/game/stand").param("playerName", "alice"))
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].action").value("STAND"))
         .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(false));
@@ -94,7 +103,10 @@ class BlackjackControllerTest {
   @Test
   void foldUpdatesAction() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(post("/game/fold").param("playerName", "bob"))
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk());
+
+    mockMvc.perform(post("/game/fold").param("playerName", "bob").session(sessionFor("bob")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[1].action").value("FOLD"));
   }
@@ -103,10 +115,10 @@ class BlackjackControllerTest {
   @Test
   void rejectedActionReturnsConflictWithMessage() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(post("/game/stand").param("playerName", "alice"))
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
         .andExpect(status().isOk());
 
-    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(sessionFor("alice")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").isString());
   }
@@ -114,7 +126,7 @@ class BlackjackControllerTest {
   @Test
   void unknownPlayerReturnsConflict() throws Exception {
     joinTwoPlayersWithPaidBets();
-    mockMvc.perform(post("/game/hit").param("playerName", "carol"))
+    mockMvc.perform(post("/game/hit").param("playerName", "carol").session(sessionFor("carol")))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("参加プレイヤーではありません: carol"));
   }
@@ -186,7 +198,110 @@ class BlackjackControllerTest {
     betService.payPlayerBet("alice", 10);
     betService.payPlayerBet("bob", 10);
 
-    mockMvc.perform(post("/game/hit").param("playerName", "alice"))
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void unauthorizedAccessReturnsUnauthorized() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(sessionFor("bob")))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/hit").param("playerName", "charlie"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void playerActionWithSession() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].action").value("STAND"));
+
+    mockMvc.perform(post("/game/stand").param("playerName", "bob").session(sessionFor("bob")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[1].action").value("STAND"))
+        .andExpect(jsonPath("$.playerStates[1].actionAllowed").value(false));
+  }
+
+  @Test
+  void stateWithSession() throws Exception {
+    joinTwoPlayersWithPaidBets();
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+        .andExpect(jsonPath("$.playerStates[0].hand.length()").value(2))
+        .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(true));
+  }
+
+  @Test
+  void standUpdatesActionAndDisallowsFurtherActionsWithSession() throws Exception {
+    joinTwoPlayersWithPaidBets();
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].action").value("STAND"))
+        .andExpect(jsonPath("$.playerStates[0].actionAllowed").value(false));
+  }
+
+  @Test
+  void separateBrowserSessionsRejectOutOfTurnAndUnlinkedActions() throws Exception {
+    MockHttpSession aliceSession = sessionFor("alice");
+    MockHttpSession bobSession = sessionFor("bob");
+
+    gameRoomService.join("alice");
+    gameRoomService.join("bob");
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(bobSession))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/hit").param("playerName", "alice").session(new MockHttpSession()))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void joinedPlayerSessionCanHitStandAndFoldWithoutUnauthorized() throws Exception {
+    MockHttpSession aliceSession = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    mockMvc.perform(post("/room/join").param("name", "bob").with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/stand").session(aliceSession))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void joinedPlayerSessionCanFoldWithoutUnauthorized() throws Exception {
+    MockHttpSession aliceSession = new MockHttpSession();
+
+    mockMvc.perform(post("/room/join").param("name", "alice").with(csrf()).session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    mockMvc.perform(post("/room/join").param("name", "bob").with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("room.html"));
+
+    betService.initializePlayerBets();
+    betService.payPlayerBet("alice", 10);
+    betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(post("/game/fold").session(aliceSession))
         .andExpect(status().isOk());
   }
 }

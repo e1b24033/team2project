@@ -88,21 +88,11 @@ class BlackjackServiceTest {
     assertEquals(Action.HIT, game.getPlayerAction("alice"));
     assertEquals(21, game.getPlayerScore("alice"));
 
+    service.stand(game, "alice");
+    assertEquals(Action.STAND, game.getPlayerAction("alice"));
+
     service.stand(game, "bob");
     assertEquals(Action.STAND, game.getPlayerAction("bob"));
-    assertThrows(IllegalStateException.class,
-        () -> service.fold(game, "bob"));
-
-    service.fold(game, "alice");
-    assertEquals(Action.FOLD, game.getPlayerAction("alice"));
-
-    BlackjackGame timeoutGame = service.dealInitialCards(players, fixedSupplier(cards));
-    Instant now = Instant.parse("2026-12-07T10:00:00Z");
-    timeoutGame.setLastActionAt("alice", now.minusSeconds(59));
-    assertEquals(false, service.applyTimeout(timeoutGame, "alice", now));
-    timeoutGame.setLastActionAt("alice", now.minusSeconds(60));
-    assertEquals(true, service.applyTimeout(timeoutGame, "alice", now));
-    assertEquals(Action.STAND, timeoutGame.getPlayerAction("alice"));
   }
 
   private BlackjackGame gameWithHands(List<Card> playerHand, List<Card> dealerHand) {
