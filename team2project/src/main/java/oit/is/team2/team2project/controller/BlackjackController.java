@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpSession;
 import oit.is.team2.team2project.model.BlackjackGame;
 import oit.is.team2.team2project.model.Player;
 import oit.is.team2.team2project.model.Bet;
@@ -47,39 +48,44 @@ public class BlackjackController {
   }
 
   @GetMapping("/game/state")
-  public synchronized GameState state() {
+  public synchronized GameState state(HttpSession session) {
     ensureGame();
-    return toGameState(game);
+    return toGameState(game, session);
   }
 
   @PostMapping("/game/hit")
-  public synchronized GameState hit(@RequestParam(required = false) String playerName) {
+  public synchronized GameState hit(@RequestParam(required = false) String playerName, HttpSession session) {
     ensureGame();
     ensureBettingComplete();
-    blackjackService.hit(game, resolvePlayerName(playerName), cardSupplier);
-    return toGameState(game);
+    blackjackService.hit(game, resolveActionPlayerName(playerName, session), cardSupplier);
+    return toGameState(game, session);
   }
 
   @PostMapping("/game/stand")
-  public synchronized GameState stand(@RequestParam(required = false) String playerName) {
+  public synchronized GameState stand(@RequestParam(required = false) String playerName, HttpSession session) {
     ensureGame();
     ensureBettingComplete();
-    blackjackService.stand(game, resolvePlayerName(playerName));
-    return toGameState(game);
+    blackjackService.stand(game, resolveActionPlayerName(playerName, session));
+    return toGameState(game, session);
   }
 
   @PostMapping("/game/fold")
-  public synchronized GameState fold(@RequestParam(required = false) String playerName) {
+  public synchronized GameState fold(@RequestParam(required = false) String playerName, HttpSession session) {
     ensureGame();
     ensureBettingComplete();
-    blackjackService.fold(game, resolvePlayerName(playerName));
-    return toGameState(game);
+    blackjackService.fold(game, resolveActionPlayerName(playerName, session));
+    return toGameState(game, session);
   }
 
   // 受け付けられない操作は 409 と理由を返し、画面側でエラー表示できるようにする。
   @ExceptionHandler({ IllegalStateException.class, IllegalArgumentException.class })
   public ResponseEntity<ErrorResponse> handleRejectedAction(RuntimeException exception) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(exception.getMessage()));
+  }
+
+  @ExceptionHandler(UnauthorizedActionException.class)
+  public ResponseEntity<ErrorResponse> handleUnauthorizedAction(UnauthorizedActionException exception) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse(exception.getMessage()));
   }
 
   private void ensureGame() {
@@ -121,7 +127,38 @@ public class BlackjackController {
     throw new IllegalStateException("操作可能なプレイヤーがいません。");
   }
 
+  private String resolveActionPlayerName(String playerName, HttpSession session) {
+    String sessionPlayerName = session == null
+        ? null
+        : (String) session.getAttribute("playerName");
+
+    if (sessionPlayerName == null) {
+      throw new UnauthorizedActionException("プレイヤー名が紐付いていません。");
+    }
+
+    if (game.getPlayerState(sessionPlayerName) == null) {
+      throw new IllegalArgumentException("参加プレイヤーではありません: " + sessionPlayerName);
+    }
+
+    if (playerName != null && !playerName.isBlank() && !sessionPlayerName.equals(playerName)) {
+      throw new IllegalStateException("操作できるのはセッションに紐付いたプレイヤーだけです。");
+    }
+
+    if (!game.isActionAllowed(sessionPlayerName)) {
+      throw new IllegalStateException("手番ではありません: " + sessionPlayerName);
+    }
+
+    return sessionPlayerName;
+  }
+
   private GameState toGameState(BlackjackGame source) {
+    return toGameState(source, null);
+  }
+
+  private GameState toGameState(BlackjackGame source, HttpSession session) {
+    String sessionPlayerName = session == null
+        ? null
+        : (String) session.getAttribute("playerName");
     boolean bettingPhase = !betService.areAllBetsPaid();
     String currentBetPlayerName = betService.getCurrentBetPlayerName();
 
@@ -138,7 +175,9 @@ public class BlackjackController {
               player.getAction().name(),
               player.getOutcome() == null ? null : player.getOutcome().name(),
               player.getPayout(),
-              source.isActionAllowed(player.getPlayerName()),
+              sessionPlayerName != null
+                  && sessionPlayerName.equals(player.getPlayerName())
+                  && source.isActionAllowed(player.getPlayerName()),
               gameRoomService.getBalance(player.getPlayerName()),
               bet == null ? null : bet.getAmount(),
               bet != null && bet.isPaid());
@@ -177,5 +216,11 @@ public class BlackjackController {
   }
 
   public record ErrorResponse(String message) {
+  }
+
+  private static class UnauthorizedActionException extends RuntimeException {
+    UnauthorizedActionException(String message) {
+      super(message);
+    }
   }
 }

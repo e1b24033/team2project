@@ -182,21 +182,49 @@ public class BlackjackGame {
   }
 
   public boolean isActionAllowed(String playerName) {
+    if (status != GameStatus.IN_PROGRESS) {
+      return false;
+    }
+
     PlayerState state = getRequiredPlayerState(playerName);
-    return status == GameStatus.IN_PROGRESS
-        && (state.getAction() == Action.WAITING || state.getAction() == Action.HIT);
+    if (state.getScore() > 21
+        || (state.getAction() != Action.WAITING && state.getAction() != Action.HIT)) {
+      return false;
+    }
+
+    PlayerState currentPlayer = playerStates.values().stream()
+        .filter(candidate -> candidate.getAction() == Action.WAITING
+            || candidate.getAction() == Action.HIT)
+        .filter(candidate -> candidate.getScore() <= 21)
+        .findFirst()
+        .orElse(null);
+
+    return currentPlayer != null && currentPlayer.getPlayerName().equals(playerName);
   }
 
   public void recordAction(String playerName, Action action, Instant actionAt) {
-    if (!isActionAllowed(playerName)) {
-      throw new IllegalStateException("追加操作を受け付けません: " + playerName);
-    }
     if (action != Action.HIT && action != Action.STAND && action != Action.FOLD) {
       throw new IllegalArgumentException("不正なプレイヤー操作です: " + action);
     }
+
     PlayerState state = getRequiredPlayerState(playerName);
+    boolean currentPlayer = isCurrentPlayer(playerName);
+    boolean burstAfterHit = action == Action.HIT && state.getScore() > 21 && currentPlayer;
+    if (!isActionAllowed(playerName) && !burstAfterHit) {
+      throw new IllegalStateException("追加操作を受け付けません: " + playerName);
+    }
+
     state.setAction(action);
     state.setLastActionAt(actionAt);
+  }
+
+  private boolean isCurrentPlayer(String playerName) {
+    PlayerState currentPlayer = playerStates.values().stream()
+        .filter(candidate -> candidate.getAction() == Action.WAITING
+            || candidate.getAction() == Action.HIT)
+        .findFirst()
+        .orElse(null);
+    return currentPlayer != null && currentPlayer.getPlayerName().equals(playerName);
   }
 
   public boolean applyTimeout(String playerName, Instant now, java.time.Duration timeout) {

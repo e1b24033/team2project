@@ -1,7 +1,9 @@
 package oit.is.team2.team2project.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -140,5 +142,50 @@ class BlackjackGameTest {
         new Card("7", "CLUB"));
 
     assertEquals(false, BlackjackGame.isBlackjack(hand));
+  }
+
+  @Test
+  void 最初のプレイヤーだけが手番でヒットすると手番を維持する() {
+    BlackjackGame game = gameWith(2);
+    game.setStatus(GameStatus.IN_PROGRESS);
+    Instant now = Instant.parse("2026-12-07T10:00:00Z");
+
+    assertTrue(game.isActionAllowed("player1"));
+    assertFalse(game.isActionAllowed("player2"));
+
+    game.recordAction("player1", Action.HIT, now);
+
+    assertTrue(game.isActionAllowed("player1"));
+    assertFalse(game.isActionAllowed("player2"));
+  }
+
+  @Test
+  void スタンドまたはフォールドすると次のプレイヤーへ進む() {
+    BlackjackGame game = gameWith(2);
+    game.setStatus(GameStatus.IN_PROGRESS);
+    Instant now = Instant.parse("2026-12-07T10:00:00Z");
+
+    game.recordAction("player1", Action.STAND, now);
+
+    assertFalse(game.isActionAllowed("player1"));
+    assertTrue(game.isActionAllowed("player2"));
+
+    game.recordAction("player2", Action.FOLD, now.plusSeconds(1));
+
+    assertFalse(game.isActionAllowed("player1"));
+    assertFalse(game.isActionAllowed("player2"));
+  }
+
+  @Test
+  void バースト後は次のプレイヤーへ進む() {
+    BlackjackGame game = gameWith(2);
+    game.setStatus(GameStatus.IN_PROGRESS);
+    game.setPlayerScore("player1", 22);
+    Instant now = Instant.parse("2026-12-07T10:00:00Z");
+
+    game.recordAction("player1", Action.HIT, now);
+
+    assertFalse(game.isActionAllowed("player1"));
+    assertTrue(game.isActionAllowed("player2"));
   }
 }
