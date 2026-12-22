@@ -37,14 +37,15 @@ public class BlackjackController {
   }
 
   @PostMapping("/game/bet")
-  public synchronized GameState bet(@RequestParam String playerName,
-      @RequestParam Integer amount) {
+  public synchronized GameState bet(@RequestParam(required = false) String playerName,
+      @RequestParam Integer amount, HttpSession session) {
     ensureGame();
-    BetService.BetResult result = betService.payPlayerBet(playerName, amount);
+    String bettingPlayerName = resolveBetPlayerName(playerName, session);
+    BetService.BetResult result = betService.payPlayerBet(bettingPlayerName, amount);
     if (!result.success()) {
       throw new IllegalArgumentException(result.message());
     }
-    return toGameState(game);
+    return toGameState(game, session);
   }
 
   @GetMapping("/game/state")
@@ -151,6 +152,26 @@ public class BlackjackController {
     return sessionPlayerName;
   }
 
+  private String resolveBetPlayerName(String playerName, HttpSession session) {
+    String sessionPlayerName = session == null
+        ? null
+        : (String) session.getAttribute("playerName");
+
+    if (sessionPlayerName == null) {
+      throw new UnauthorizedActionException("プレイヤー名が紐付いていません。");
+    }
+
+    if (game.getPlayerState(sessionPlayerName) == null) {
+      throw new IllegalArgumentException("参加プレイヤーではありません: " + sessionPlayerName);
+    }
+
+    if (playerName != null && !playerName.isBlank() && !sessionPlayerName.equals(playerName)) {
+      throw new IllegalStateException("操作できるのはセッションに紐付いたプレイヤーだけです。");
+    }
+
+    return sessionPlayerName;
+  }
+
   private GameState toGameState(BlackjackGame source) {
     return toGameState(source, null);
   }
@@ -178,6 +199,12 @@ public class BlackjackController {
               sessionPlayerName != null
                   && sessionPlayerName.equals(player.getPlayerName())
                   && source.isActionAllowed(player.getPlayerName()),
+              bettingPhase
+                  && bet != null
+                  && !bet.isPaid()
+                  && sessionPlayerName != null
+                  && sessionPlayerName.equals(player.getPlayerName())
+                  && sessionPlayerName.equals(currentBetPlayerName),
               gameRoomService.getBalance(player.getPlayerName()),
               bet == null ? null : bet.getAmount(),
               bet != null && bet.isPaid());
@@ -210,6 +237,7 @@ public class BlackjackController {
       String outcome,
       int payout,
       boolean actionAllowed,
+      boolean betActionAllowed,
       Integer balance,
       Integer betAmount,
       boolean betPaid) {
