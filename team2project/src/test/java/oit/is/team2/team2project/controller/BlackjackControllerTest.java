@@ -393,4 +393,42 @@ class BlackjackControllerTest {
     mockMvc.perform(post("/game/fold").session(aliceSession))
         .andExpect(status().isOk());
   }
+
+  // Issue #65 AC1: 全プレイヤーの行動完了前は精算しない
+  @Test
+  void settleBeforeAllActionsCompleteReturnsConflict() throws Exception {
+    joinTwoPlayersWithPaidBets();
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk());
+
+    mockMvc.perform(post("/game/settle").session(sessionFor("alice")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("全プレイヤーの行動が終了していません。"));
+  }
+
+  // Issue #65 AC2/AC3/AC4: 全員完了後に精算し、状態へ反映、再精算を拒否する
+  @Test
+  void allActionsCompleteSettlesAndRepeatedSettlementIsRejected() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+    mockMvc.perform(post("/game/stand").param("playerName", "bob").session(sessionFor("bob")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("FINISHED"))
+        .andExpect(jsonPath("$.dealerHand.length()").isNumber())
+        .andExpect(jsonPath("$.dealerScore").isNumber())
+        .andExpect(jsonPath("$.playerStates[0].outcome").isNotEmpty())
+        .andExpect(jsonPath("$.playerStates[0].payout").isNumber())
+        .andExpect(jsonPath("$.playerStates[0].balance").isNumber())
+        .andExpect(jsonPath("$.playerStates[1].outcome").isNotEmpty())
+        .andExpect(jsonPath("$.playerStates[1].payout").isNumber())
+        .andExpect(jsonPath("$.playerStates[1].balance").isNumber());
+
+    mockMvc.perform(post("/game/settle").session(sessionFor("alice")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("進行中のゲームではありません。"));
+  }
 }

@@ -59,6 +59,7 @@ public class BlackjackController {
     ensureGame();
     ensureBettingComplete();
     blackjackService.hit(game, resolveActionPlayerName(playerName, session), cardSupplier);
+    settleRoundIfComplete();
     return toGameState(game, session);
   }
 
@@ -67,6 +68,7 @@ public class BlackjackController {
     ensureGame();
     ensureBettingComplete();
     blackjackService.stand(game, resolveActionPlayerName(playerName, session));
+    settleRoundIfComplete();
     return toGameState(game, session);
   }
 
@@ -75,6 +77,18 @@ public class BlackjackController {
     ensureGame();
     ensureBettingComplete();
     blackjackService.fold(game, resolveActionPlayerName(playerName, session));
+    settleRoundIfComplete();
+    return toGameState(game, session);
+  }
+
+  @PostMapping("/game/settle")
+  public synchronized GameState settle(HttpSession session) {
+    ensureGame();
+    ensureBettingComplete();
+    BlackjackService.SettlementResult result = blackjackService.settle(game, cardSupplier);
+    if (!result.success()) {
+      throw new IllegalStateException(result.message());
+    }
     return toGameState(game, session);
   }
 
@@ -224,6 +238,16 @@ public class BlackjackController {
         bettingPhase,
         currentBetPlayerName,
         players);
+  }
+
+  private void settleRoundIfComplete() {
+    if (!game.areAllPlayerActionsComplete()) {
+      return;
+    }
+    BlackjackService.SettlementResult result = blackjackService.settle(game, cardSupplier);
+    if (!result.success()) {
+      throw new IllegalStateException(result.message());
+    }
   }
 
   public record GameState(
