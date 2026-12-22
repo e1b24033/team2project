@@ -50,6 +50,17 @@ function setActionButtonsDisabled(disabled) {
   });
 }
 
+function setBetControlsDisabled(disabled) {
+  const betAmount = document.querySelector("#bet-amount");
+  const betButton = document.querySelector("#bet-button");
+  if (betAmount) {
+    betAmount.disabled = disabled;
+  }
+  if (betButton) {
+    betButton.disabled = disabled;
+  }
+}
+
 // サーバーの状態で、まだ操作できるプレイヤーがいるときだけボタンを有効にする。
 function canAct(state) {
   return state.status === "IN_PROGRESS"
@@ -94,6 +105,7 @@ async function loadGameState() {
     return true;
   } catch (exception) {
     setActionButtonsDisabled(true);
+    setBetControlsDisabled(true);
     showError(`${exception.message}(画面を再読み込みしてください)`);
     return false;
   }
@@ -161,12 +173,14 @@ function renderBetState(state) {
   const currentPlayer = (state.playerStates ?? []).find((player) =>
     player.playerName === state.currentBetPlayerName);
   const maximum = currentPlayer?.balance ?? 1;
+  const canPayBet = (state.playerStates ?? []).some((player) => player.betActionAllowed);
   betAmount.min = "1";
   betAmount.max = String(maximum);
   betAmount.step = "1";
-  betAmount.disabled = false;
-  betButton.disabled = false;
-  betStatus.textContent = `${state.currentBetPlayerName ?? "プレイヤー"}の掛け金を支払う（持ち金上限: ${maximum}）`;
+  setBetControlsDisabled(!canPayBet);
+  betStatus.textContent = canPayBet
+    ? `${state.currentBetPlayerName ?? "プレイヤー"}の掛け金を支払う（持ち金上限: ${maximum}）`
+    : `${state.currentBetPlayerName ?? "プレイヤー"}の掛け金支払いを待っています。`;
 }
 
 async function sendAction(action) {
@@ -222,17 +236,7 @@ async function sendBet() {
   betButton.disabled = true;
   showError("");
   try {
-    const stateResponse = await fetch("/game/state");
-    if (!stateResponse.ok) {
-      throw new Error(await readErrorMessage(stateResponse));
-    }
-    const state = await stateResponse.json();
-    const playerName = state.currentBetPlayerName;
-    if (!playerName) {
-      throw new Error("掛け金支払いターンを取得できませんでした。");
-    }
-
-    const response = await fetch(`/game/bet?playerName=${encodeURIComponent(playerName)}&amount=${amount}`, {
+    const response = await fetch(`/game/bet?amount=${amount}`, {
       method: "POST"
     });
     if (!response.ok) {
@@ -246,8 +250,6 @@ async function sendBet() {
   } catch (exception) {
     showError(exception.message);
     await loadGameState();
-  } finally {
-    betButton.disabled = false;
   }
 }
 
@@ -267,6 +269,7 @@ if (helpToggle && helpContent) {
   });
 }
 
+setBetControlsDisabled(true);
 loadGameState();
 setInterval(loadGameState, 10000);
 

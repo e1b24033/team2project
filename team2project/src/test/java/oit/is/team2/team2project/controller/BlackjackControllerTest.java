@@ -169,20 +169,75 @@ class BlackjackControllerTest {
 
   @Test
   void playerCanPayBetWithinBalanceAndOutOfTurnIsRejected() throws Exception {
+    MockHttpSession aliceSession = sessionFor("alice");
+    MockHttpSession bobSession = sessionFor("bob");
     gameRoomService.join("alice");
     gameRoomService.join("bob");
     betService.initializePlayerBets();
 
-    mockMvc.perform(post("/game/bet").param("playerName", "bob").param("amount", "10"))
+    mockMvc.perform(post("/game/bet").param("playerName", "bob").param("amount", "10")
+        .session(bobSession))
         .andExpect(status().isConflict());
 
-    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "501"))
+    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "501")
+        .session(aliceSession))
         .andExpect(status().isConflict());
 
-    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "10"))
+    mockMvc.perform(get("/game/state").session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.currentBetPlayerName").value("alice"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].betPaid").value(false));
+
+    mockMvc.perform(post("/game/bet").param("amount", "10").session(aliceSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.bettingPhase").value(true))
-        .andExpect(jsonPath("$.currentBetPlayerName").value("bob"));
+        .andExpect(jsonPath("$.currentBetPlayerName").value("bob"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(490))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].betActionAllowed").value(false));
+
+    mockMvc.perform(get("/game/state").session(bobSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.currentBetPlayerName").value("bob"))
+        .andExpect(jsonPath("$.playerStates[1].betActionAllowed").value(true));
+  }
+
+  @Test
+  void betActionAllowedIsLimitedToCurrentPlayerSession() throws Exception {
+    joinTwoPlayers();
+    betService.initializePlayerBets();
+
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].betActionAllowed").value(true))
+        .andExpect(jsonPath("$.playerStates[1].betActionAllowed").value(false));
+
+    mockMvc.perform(get("/game/state").session(sessionFor("bob")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].betActionAllowed").value(false))
+        .andExpect(jsonPath("$.playerStates[1].betActionAllowed").value(false));
+  }
+
+  @Test
+  void betPaymentRejectsImpersonationAndUnlinkedSessionsWithoutChangingState() throws Exception {
+    joinTwoPlayers();
+    betService.initializePlayerBets();
+
+    mockMvc.perform(post("/game/bet").param("playerName", "bob").param("amount", "10")
+        .session(sessionFor("alice")))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/bet").param("amount", "10").session(new MockHttpSession()))
+        .andExpect(status().isUnauthorized());
+
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.currentBetPlayerName").value("alice"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].betPaid").value(false))
+        .andExpect(jsonPath("$.playerStates[1].betPaid").value(false));
   }
 
   @Test
@@ -197,6 +252,11 @@ class BlackjackControllerTest {
 
     betService.payPlayerBet("alice", 10);
     betService.payPlayerBet("bob", 10);
+
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.bettingPhase").value(false))
+        .andExpect(jsonPath("$.playerStates[0].betActionAllowed").value(false));
 
     mockMvc.perform(post("/game/hit").param("playerName", "alice").session(sessionFor("alice")))
         .andExpect(status().isOk());
