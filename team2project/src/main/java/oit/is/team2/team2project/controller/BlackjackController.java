@@ -98,6 +98,12 @@ public class BlackjackController {
     if (players.size() < BlackjackGame.MIN_PLAYERS) {
       throw new IllegalStateException("ゲームを開始するには参加者が不足しています。");
     }
+    // Issue #64: ラウンド開始時に全プレイヤーへ50チップを付与してから掛け金フェーズに入る。
+    // 付与に失敗した場合はゲームを作らず、次の呼び出しで再度開始を試みる。
+    BetService.BetResult bonusResult = betService.grantRoundBonus();
+    if (!bonusResult.success()) {
+      throw new IllegalStateException(bonusResult.message());
+    }
     game = blackjackService.dealInitialCards(players, cardSupplier);
     BetService.BetResult betResult = betService.initializePlayerBets();
     if (!betResult.success()) {

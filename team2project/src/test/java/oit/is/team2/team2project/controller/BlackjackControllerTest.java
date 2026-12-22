@@ -139,16 +139,45 @@ class BlackjackControllerTest {
         .andExpect(jsonPath("$.message").value("ゲームを開始するには参加者が不足しています。"));
   }
 
-  // Issue #59 AC1/AC2: 参加したプレイヤーごとに初期持ち金500が状態に含まれる
+  // Issue #59 AC1/AC2: 参加したプレイヤーごとに持ち金が状態に含まれる
+  // Issue #64 AC1/AC2: 初期持ち金500にラウンド1開始時の50チップが加算され550になる
   @Test
   void stateIncludesInitialBalanceForEachPlayer() throws Exception {
     joinTwoPlayers();
     mockMvc.perform(get("/game/state"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.playerStates[0].playerName").value("alice"))
-        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550))
         .andExpect(jsonPath("$.playerStates[1].playerName").value("bob"))
-        .andExpect(jsonPath("$.playerStates[1].balance").value(500));
+        .andExpect(jsonPath("$.playerStates[1].balance").value(550));
+  }
+
+  // Issue #64: ラウンド開始の付与は1ラウンドにつき1回だけで、状態の再取得では重ねて付与しない
+  @Test
+  void roundBonusIsGrantedOnlyOncePerRound() throws Exception {
+    joinTwoPlayers();
+    mockMvc.perform(get("/game/state"))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550));
+    mockMvc.perform(get("/game/state"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(550));
+  }
+
+  // Issue #64 AC4: 付与後の残高が掛け金上限になり、上限を超える掛け金は拒否される
+  @Test
+  void betLimitIsBalanceAfterRoundBonus() throws Exception {
+    MockHttpSession aliceSession = sessionFor("alice");
+    joinTwoPlayers();
+
+    mockMvc.perform(post("/game/bet").param("amount", "551").session(aliceSession))
+        .andExpect(status().isConflict());
+
+    mockMvc.perform(post("/game/bet").param("amount", "550").session(aliceSession))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.playerStates[0].balance").value(0))
+        .andExpect(jsonPath("$.playerStates[0].betAmount").value(550))
+        .andExpect(jsonPath("$.playerStates[0].betPaid").value(true));
   }
 
   // Issue #59 AC3: 支払い・返却・精算で残高が更新されたあとの再取得では更新後の値が返る
@@ -156,7 +185,7 @@ class BlackjackControllerTest {
   void stateReflectsUpdatedBalance() throws Exception {
     joinTwoPlayers();
     mockMvc.perform(get("/game/state"))
-        .andExpect(jsonPath("$.playerStates[0].balance").value(500));
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550));
 
     chipMapper.updateBalance("alice", 400);
     chipMapper.updateBalance("bob", 650);
@@ -179,22 +208,22 @@ class BlackjackControllerTest {
         .session(bobSession))
         .andExpect(status().isConflict());
 
-    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "501")
+    mockMvc.perform(post("/game/bet").param("playerName", "alice").param("amount", "551")
         .session(aliceSession))
         .andExpect(status().isConflict());
 
     mockMvc.perform(get("/game/state").session(aliceSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.currentBetPlayerName").value("alice"))
-        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550))
         .andExpect(jsonPath("$.playerStates[0].betPaid").value(false));
 
     mockMvc.perform(post("/game/bet").param("amount", "10").session(aliceSession))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.bettingPhase").value(true))
         .andExpect(jsonPath("$.currentBetPlayerName").value("bob"))
-        .andExpect(jsonPath("$.playerStates[0].balance").value(490))
-        .andExpect(jsonPath("$.playerStates[1].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(540))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(550))
         .andExpect(jsonPath("$.playerStates[0].betActionAllowed").value(false));
 
     mockMvc.perform(get("/game/state").session(bobSession))
@@ -234,8 +263,8 @@ class BlackjackControllerTest {
     mockMvc.perform(get("/game/state").session(sessionFor("alice")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.currentBetPlayerName").value("alice"))
-        .andExpect(jsonPath("$.playerStates[0].balance").value(500))
-        .andExpect(jsonPath("$.playerStates[1].balance").value(500))
+        .andExpect(jsonPath("$.playerStates[0].balance").value(550))
+        .andExpect(jsonPath("$.playerStates[1].balance").value(550))
         .andExpect(jsonPath("$.playerStates[0].betPaid").value(false))
         .andExpect(jsonPath("$.playerStates[1].betPaid").value(false));
   }

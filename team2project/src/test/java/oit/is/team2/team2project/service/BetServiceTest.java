@@ -274,4 +274,64 @@ class BetServiceTest {
     assertTrue(service.payPlayerBet("player1", 10).success());
     assertFalse(service.payPlayerBet("player1", 10).success());
   }
+  // Issue #64 AC1/AC2: ラウンド開始時に全プレイヤーへ50チップを加算する
+  @Test
+  void ラウンド開始時に全プレイヤーへ50チップを付与する() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 500, "player2", 500));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult result = service.grantRoundBonus();
+
+    assertTrue(result.success());
+    assertEquals(BetService.ROUND_BONUS, result.amount());
+    assertEquals(550, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals(550, chipMapper.selectByPlayerName("player2").getBalance());
+  }
+
+  // Issue #64 AC3: 前ラウンドで変動した残高へ50チップを加算し、ラウンドごとに付与する
+  @Test
+  void 変動後の残高へラウンドごとに50チップを加算する() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 430, "player2", 620));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    assertTrue(service.grantRoundBonus().success());
+    assertEquals(480, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals(670, chipMapper.selectByPlayerName("player2").getBalance());
+
+    chipMapper.updateBalance("player1", 300);
+    assertTrue(service.grantRoundBonus().success());
+    assertEquals(350, chipMapper.selectByPlayerName("player1").getBalance());
+    assertEquals(720, chipMapper.selectByPlayerName("player2").getBalance());
+  }
+
+  // Issue #64 計画3: 付与できないプレイヤーがいれば誰にも付与しない
+  @Test
+  void 未登録プレイヤーがいればラウンド付与を部分的に行わない() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 500));
+    BetService service = new BetService(room, chipMapper, new Random());
+
+    BetService.BetResult result = service.grantRoundBonus();
+
+    assertFalse(result.success());
+    assertEquals(500, chipMapper.selectByPlayerName("player1").getBalance());
+  }
+
+  // Issue #64 AC4: 付与後の残高が掛け金上限になる
+  @Test
+  void 付与後の残高を上限として掛け金を支払える() {
+    GameRoom room = roomWith(2);
+    ChipMapper chipMapper = chipMapperWith(Map.of("player1", 500, "player2", 500));
+    BetService service = new BetService(room, chipMapper, new Random());
+    service.grantRoundBonus();
+    service.initializePlayerBets();
+
+    assertFalse(service.payPlayerBet("player1", 551).success());
+    assertTrue(service.payPlayerBet("player1", 550).success());
+    assertEquals(0, chipMapper.selectByPlayerName("player1").getBalance());
+    assertTrue(service.payPlayerBet("player2", 1).success());
+    assertEquals(549, chipMapper.selectByPlayerName("player2").getBalance());
+  }
 }
