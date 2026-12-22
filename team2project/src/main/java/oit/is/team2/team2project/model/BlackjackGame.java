@@ -10,6 +10,7 @@ import java.util.Map;
 public class BlackjackGame {
   public static final int MIN_PLAYERS = 2;
   public static final int MAX_PLAYERS = 4;
+  public static final int MAX_ROUNDS = 7;
 
   public enum Action {
     WAITING,
@@ -105,20 +106,33 @@ public class BlackjackGame {
   private final ArrayList<Card> dealerHand = new ArrayList<>();
   private int dealerScore;
   private GameStatus status = GameStatus.WAITING;
+  private int roundNumber = 1;
 
   public BlackjackGame() {
   }
 
-  public BlackjackGame(Collection<Player> players) {
+  public BlackjackGame(Collection<Player> players, int roundNumber) {
+    validateRoundNumber(roundNumber);
     validatePlayerCount(players.size());
+    this.roundNumber = roundNumber;
     for (Player player : players) {
       addPlayer(player);
     }
   }
 
+  public BlackjackGame(Collection<Player> players) {
+    this(players, 1);
+  }
+
   public static void validatePlayerCount(int playerCount) {
     if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
       throw new IllegalArgumentException("参加者は2人以上4人以下である必要があります。");
+    }
+  }
+
+  public static void validateRoundNumber(int roundNumber) {
+    if (roundNumber < 1 || roundNumber > MAX_ROUNDS) {
+      throw new IllegalArgumentException("ラウンド番号は1から7までで指定してください。");
     }
   }
 
@@ -271,6 +285,17 @@ public class BlackjackGame {
     this.status = status;
   }
 
+  public int getRoundNumber() {
+    return roundNumber;
+  }
+
+  public void nextRound() {
+    if (roundNumber >= MAX_ROUNDS) {
+      throw new IllegalStateException("これ以上ラウンドを進めることはできません。");
+    }
+    roundNumber++;
+  }
+
   private PlayerState getRequiredPlayerState(String playerName) {
     PlayerState state = playerStates.get(playerName);
     if (state == null) {
@@ -303,5 +328,9 @@ public class BlackjackGame {
       aceCount--;
     }
     return score;
+  }
+
+  public boolean isFinalRound() {
+    return roundNumber == MAX_ROUNDS;
   }
 }

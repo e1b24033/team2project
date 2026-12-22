@@ -431,4 +431,72 @@ class BlackjackControllerTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("進行中のゲームではありません。"));
   }
+
+  // Issue #66 AC1: ゲーム開始時はラウンド1/7として状態に含まれる
+  @Test
+  void stateShowsRoundOneOfSeven() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(get("/game/state").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.roundNumber").value(1))
+        .andExpect(jsonPath("$.maxRounds").value(7))
+        .andExpect(jsonPath("$.finalRound").value(false));
+  }
+
+  // Issue #66 AC2/AC4: 精算後だけ次ラウンドへ進み、手札・掛け金・ラウンド番号を更新する
+  @Test
+  void nextRoundAfterSettlementStartsRoundTwoAndRepeatedStartIsRejected() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+        .andExpect(status().isOk());
+    mockMvc.perform(post("/game/stand").param("playerName", "bob").session(sessionFor("bob")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("FINISHED"));
+
+    mockMvc.perform(post("/game/next-round").session(sessionFor("alice")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.roundNumber").value(2))
+        .andExpect(jsonPath("$.finalRound").value(false))
+        .andExpect(jsonPath("$.bettingPhase").value(true))
+        .andExpect(jsonPath("$.playerStates[0].hand.length()").value(2));
+
+    mockMvc.perform(post("/game/next-round").session(sessionFor("alice")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("ラウンド精算が完了していません。"));
+  }
+
+  // Issue #66 AC3/AC4: 未精算時とラウンド7終了後は次ラウンドを開始しない
+  @Test
+  void nextRoundBeforeSettlementAndAfterRoundSevenIsRejected() throws Exception {
+    joinTwoPlayersWithPaidBets();
+
+    mockMvc.perform(post("/game/next-round").session(sessionFor("alice")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("ラウンド精算が完了していません。"));
+
+    for (int round = 1; round <= 7; round++) {
+      if (round > 1) {
+        betService.payPlayerBet("alice", 10);
+        betService.payPlayerBet("bob", 10);
+      }
+
+      mockMvc.perform(post("/game/stand").param("playerName", "alice").session(sessionFor("alice")))
+          .andExpect(status().isOk());
+      mockMvc.perform(post("/game/stand").param("playerName", "bob").session(sessionFor("bob")))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.status").value("FINISHED"));
+
+      if (round < 7) {
+        mockMvc.perform(post("/game/next-round").session(sessionFor("alice")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roundNumber").value(round + 1));
+      }
+    }
+
+    mockMvc.perform(post("/game/next-round").session(sessionFor("alice")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("最終ラウンドのため次ラウンドは開始できません。"));
+  }
 }

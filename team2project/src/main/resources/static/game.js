@@ -102,6 +102,7 @@ async function loadGameState() {
     renderGameState(state);
     renderBetState(state);
     setActionButtonsDisabled(!canAct(state));
+    renderNextRoundState(state);
     return true;
   } catch (exception) {
     setActionButtonsDisabled(true);
@@ -125,6 +126,8 @@ function renderGameState(state) {
 
   renderText("status", state.status);
   renderText("dealerScore", state.dealerScore);
+  renderText("roundNumber", state.roundNumber);
+  renderText("maxRounds", state.maxRounds);
 
   const dealerHand = document.querySelector("#dealer-hand");
   if (dealerHand && Array.isArray(state.dealerHand)) {
@@ -183,6 +186,15 @@ function renderBetState(state) {
     : `${state.currentBetPlayerName ?? "プレイヤー"}の掛け金支払いを待っています。`;
 }
 
+function renderNextRoundState(state) {
+  const button = document.querySelector("#next-round-button");
+  if (!button) {
+    return;
+  }
+
+  button.hidden = !(state.status === "FINISHED" && !state.finalRound);
+}
+
 async function sendAction(action) {
   if (sending) {
     return;
@@ -208,6 +220,7 @@ async function sendAction(action) {
     renderGameState(state);
     renderBetState(state);
     setActionButtonsDisabled(!canAct(state));
+    renderNextRoundState(state);
   } catch (exception) {
     showError(exception.message);
     // エラー時はボタンをそのまま戻さず、サーバーの状態を確かめてから決める。
@@ -246,10 +259,39 @@ async function sendBet() {
     const nextState = await response.json();
     renderGameState(nextState);
     renderBetState(nextState);
+    renderNextRoundState(nextState);
     setActionButtonsDisabled(!canAct(nextState));
   } catch (exception) {
     showError(exception.message);
     await loadGameState();
+  }
+}
+
+async function sendNextRound() {
+  const button = document.querySelector("#next-round-button");
+  if (button) {
+    button.disabled = true;
+  }
+  showError("");
+
+  try {
+    const response = await fetch("/game/next-round", { method: "POST" });
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    const state = await response.json();
+    renderGameState(state);
+    renderBetState(state);
+    renderNextRoundState(state);
+    setActionButtonsDisabled(!canAct(state));
+  } catch (exception) {
+    showError(exception.message);
+    await loadGameState();
+  } finally {
+    if (button) {
+      button.disabled = false;
+    }
   }
 }
 
@@ -276,4 +318,9 @@ setInterval(loadGameState, 10000);
 const betButton = document.querySelector("#bet-button");
 if (betButton) {
   betButton.addEventListener("click", sendBet);
+}
+
+const nextRoundButton = document.querySelector("#next-round-button");
+if (nextRoundButton) {
+  nextRoundButton.addEventListener("click", sendNextRound);
 }

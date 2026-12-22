@@ -139,7 +139,10 @@ class GameLayoutTest {
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("id=\"bet-area\"")))
         .andExpect(content().string(containsString("id=\"bet-amount\"")))
-        .andExpect(content().string(containsString("id=\"bet-button\"")));
+        .andExpect(content().string(containsString("id=\"bet-button\"")))
+        .andExpect(content().string(containsString("id=\"next-round-button\"")))
+        .andExpect(content().string(containsString("id=\"bet-button\" class=\"text-action-button\"")))
+        .andExpect(content().string(containsString("id=\"next-round-button\" class=\"text-action-button\"")));
 
     mockMvc.perform(get("/game.js"))
         .andExpect(status().isOk())
@@ -147,5 +150,22 @@ class GameLayoutTest {
         .andExpect(content().string(containsString("/game/bet")))
         .andExpect(content().string(containsString("state.bettingPhase")))
         .andExpect(content().string(containsString("!state.bettingPhase")));
+  }
+
+  // Issue #66 AC1: ラウンド番号と最大ラウンドの表示領域がある
+  @Test
+  void gamePageHasRoundNumberDisplayAndScriptFields() throws Exception {
+    mockMvc.perform(get("/game.html"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("data-field=\"roundNumber\"")))
+        .andExpect(content().string(containsString("data-field=\"maxRounds\"")))
+        .andExpect(content().string(containsString("id=\"next-round-button\" class=\"text-action-button\"")))
+        .andExpect(content().string(containsString("id=\"bet-button\" class=\"text-action-button\"")));
+
+    mockMvc.perform(get("/game.js"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("state.roundNumber")))
+        .andExpect(content().string(containsString("state.maxRounds")))
+        .andExpect(content().string(containsString("/game/next-round")));
   }
 }
