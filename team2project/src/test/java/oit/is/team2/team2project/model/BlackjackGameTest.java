@@ -188,4 +188,20 @@ class BlackjackGameTest {
     assertFalse(game.isActionAllowed("player1"));
     assertTrue(game.isActionAllowed("player2"));
   }
+
+  @Test
+  void ラウンド番号は初期値1で最大ラウンド7まで進められる() {
+    BlackjackGame game = gameWith(2);
+
+    assertEquals(1, game.getRoundNumber());
+    assertEquals(false, game.isFinalRound());
+
+    for (int round = 2; round <= BlackjackGame.MAX_ROUNDS; round++) {
+      game.nextRound();
+      assertEquals(round, game.getRoundNumber());
+    }
+
+    assertEquals(true, game.isFinalRound());
+    assertThrows(IllegalStateException.class, game::nextRound);
+  }
 }

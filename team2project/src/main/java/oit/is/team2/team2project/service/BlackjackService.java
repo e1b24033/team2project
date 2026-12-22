@@ -54,12 +54,17 @@ public class BlackjackService {
   }
 
   public synchronized BlackjackGame dealInitialCards(Collection<Player> players, CardSupplier cardSupplier) {
+    return dealInitialCards(players, cardSupplier, 1);
+  }
+
+  public synchronized BlackjackGame dealInitialCards(Collection<Player> players, CardSupplier cardSupplier,
+      int roundNumber) {
     BlackjackGame.validatePlayerCount(players.size());
 
-    BlackjackGame game = new BlackjackGame(players);
+    BlackjackGame game = new BlackjackGame(players, roundNumber);
     game.setStatus(BlackjackGame.GameStatus.IN_PROGRESS);
 
-    for (int round = 0; round < 2; round++) {
+    for (int cardRound = 0; cardRound < 2; cardRound++) {
       for (Player player : players) {
         game.addCardToPlayer(player.getName(), cardSupplier.draw());
       }
@@ -240,6 +245,7 @@ public class BlackjackService {
       return new SettlementResult(false, message);
     }
   }
+
   public boolean applyTimeout(BlackjackGame game, String playerName) {
     return game.applyTimeout(playerName, clock.instant(), ACTION_TIMEOUT);
   }

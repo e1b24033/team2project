@@ -92,6 +92,34 @@ public class BlackjackController {
     return toGameState(game, session);
   }
 
+  @PostMapping("/game/next-round")
+  public synchronized GameState nextRound(HttpSession session) {
+    ensureGame();
+    if (game == null) {
+      throw new IllegalStateException("ゲームが開始されていません。");
+    }
+    if (game.getStatus() != BlackjackGame.GameStatus.FINISHED) {
+      throw new IllegalStateException("ラウンド精算が完了していません。");
+    }
+    if (game.getRoundNumber() >= BlackjackGame.MAX_ROUNDS) {
+      throw new IllegalStateException("最終ラウンドのため次ラウンドは開始できません。");
+    }
+
+    BetService.BetResult bonusResult = betService.grantRoundBonus();
+    if (!bonusResult.success()) {
+      throw new IllegalStateException(bonusResult.message());
+    }
+
+    BetService.BetResult resetResult = betService.resetForNextRound();
+    if (!resetResult.success()) {
+      throw new IllegalStateException(resetResult.message());
+    }
+
+    game = blackjackService.dealInitialCards(
+        gameRoomService.getPlayers(), cardSupplier, game.getRoundNumber() + 1);
+    return toGameState(game, session);
+  }
+
   // 受け付けられない操作は 409 と理由を返し、画面側でエラー表示できるようにする。
   @ExceptionHandler({ IllegalStateException.class, IllegalArgumentException.class })
   public ResponseEntity<ErrorResponse> handleRejectedAction(RuntimeException exception) {
@@ -235,6 +263,9 @@ public class BlackjackController {
         source.getStatus().name(),
         source.getDealerHand(),
         source.getDealerScore(),
+        source.getRoundNumber(),
+        BlackjackGame.MAX_ROUNDS,
+        source.isFinalRound(),
         bettingPhase,
         currentBetPlayerName,
         players);
@@ -254,6 +285,9 @@ public class BlackjackController {
       String status,
       List<BlackjackGame.Card> dealerHand,
       int dealerScore,
+      int roundNumber,
+      int maxRounds,
+      boolean finalRound,
       boolean bettingPhase,
       String currentBetPlayerName,
       List<PlayerState> playerStates) {

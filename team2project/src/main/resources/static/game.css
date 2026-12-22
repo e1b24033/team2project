@@ -11,10 +11,21 @@ body {
   margin: 8px 0;
 }
 
-.player-slot--1 { border-color: #d33; }
-.player-slot--2 { border-color: #36c; }
-.player-slot--3 { border-color: #2a2; }
-.player-slot--4 { border-color: #c80; }
+.player-slot--1 {
+  border-color: #d33;
+}
+
+.player-slot--2 {
+  border-color: #36c;
+}
+
+.player-slot--3 {
+  border-color: #2a2;
+}
+
+.player-slot--4 {
+  border-color: #c80;
+}
 
 .player-label {
   font-weight: bold;
@@ -73,8 +84,41 @@ body {
   border: 1px solid #999;
 }
 
+#bet-area .text-action-button,
+#action-area .text-action-button {
+  display: inline-block;
+  min-width: 180px;
+  min-height: 44px;
+  margin: 8px 4px;
+  padding: 10px 16px;
+  border: 2px solid #2255aa;
+  border-radius: 6px;
+  background-color: #2255aa;
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#bet-area .text-action-button:disabled,
+#action-area .text-action-button:disabled {
+  border-color: #999;
+  background-color: #999;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 @media (max-width: 600px) {
-  body { padding: 8px; }
-  .card-image { width: 64px; height: 90px; }
-  .player-slot { padding: 6px; }
+  body {
+    padding: 8px;
+  }
+
+  .card-image {
+    width: 64px;
+    height: 90px;
+  }
+
+  .player-slot {
+    padding: 6px;
+  }
 }

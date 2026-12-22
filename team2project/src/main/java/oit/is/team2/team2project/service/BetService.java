@@ -248,6 +248,11 @@ public class BetService {
     return BetResult.ok(amount);
   }
 
+  public synchronized BetResult resetForNextRound() {
+    gameRoom.setBets(new ArrayList<>());
+    return initializePlayerBets();
+  }
+
   public record BetResult(boolean success, int amount, String message) {
     public static BetResult ok(int amount) {
       return new BetResult(true, amount, null);
