@@ -18,6 +18,7 @@ import oit.is.team2.team2project.model.Player;
 @Service
 public class BetService {
   public static final List<Integer> BET_AMOUNTS = List.of(10, 50, 100);
+  public static final int ROUND_BONUS = 50;
 
   private final GameRoom gameRoom;
   private final Random random;
@@ -151,6 +152,41 @@ public class BetService {
     }
     gameRoom.setBets(bets);
     return BetResult.ok(0);
+  }
+
+  // Issue #64: ラウンド開始時に全プレイヤーへ ROUND_BONUS を付与する。
+  // 先に全員分を検証してから更新し、一部のプレイヤーだけに付与された状態を残さない。
+  // 次ラウンドの開始処理からも同じメソッドを呼び、毎ラウンド付与する。
+  @Transactional
+  public synchronized BetResult grantRoundBonus() {
+    if (chipMapper == null) {
+      return BetResult.failure("チップ残高を更新できません。");
+    }
+    List<Player> players = gameRoom.getPlayers();
+    if (players.isEmpty()) {
+      return BetResult.failure("チップを付与するプレイヤーがいません。");
+    }
+
+    ArrayList<Chip> updatedChips = new ArrayList<>();
+    for (Player player : players) {
+      Chip chip = chipMapper.selectByPlayerName(player.getName());
+      if (chip == null) {
+        return BetResult.failure(player.getName() + "のチップ残高が登録されていません。");
+      }
+      try {
+        updatedChips.add(new Chip(player.getName(), Math.addExact(chip.getBalance(), ROUND_BONUS)));
+      } catch (ArithmeticException exception) {
+        return BetResult.failure(player.getName() + "のチップ残高が上限を超えます。");
+      }
+    }
+
+    for (Chip chip : updatedChips) {
+      int updatedRows = chipMapper.updateBalance(chip.getPlayerName(), chip.getBalance());
+      if (updatedRows != 1) {
+        throw new IllegalStateException(chip.getPlayerName() + "のチップ残高を更新できませんでした。");
+      }
+    }
+    return BetResult.ok(ROUND_BONUS);
   }
 
   public synchronized String getCurrentBetPlayerName() {
